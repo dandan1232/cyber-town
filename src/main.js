@@ -13,16 +13,25 @@ import {
 document.querySelector("#app").innerHTML = `
 <header class="topbar"><a class="brand" href="/" aria-label="赛博小镇首页"><span class="brand-mark">▥</span><span>赛博小镇<small>CYBER TOWN</small></span></a><div class="top-actions"><span id="mode" class="mode">正在连接…</span><button id="settings" class="quiet">设置与存档</button></div></header>
 <main><section class="game-column"><div class="scene-heading"><div><span class="eyebrow">一个有记忆的小世界</span><h1>今天，和谁聊聊？</h1><p>走近一点，故事就开始了。</p></div><div class="room-label"><span class="live-dot"></span>共享办公室<small>ROOM 01 · 三位伙伴在这里</small></div></div>
-<div class="game-frame"><div class="game-chrome"><span>小镇日常</span><span id="clock">09:00 AM</span><button id="pause" class="quiet" aria-pressed="false">暂停移动</button></div><canvas id="world" width="840" height="560" tabindex="0" aria-label="办公室游戏场景。使用WASD或方向键移动，靠近角色按E交谈。也可使用下方方向按钮。"></canvas><div class="scene-bottom"><span id="proximity">探索办公室，走近一位伙伴</span><button id="interact">开始交谈 <kbd>E</kbd></button></div></div>
+<div class="game-frame"><div class="game-chrome"><span>小镇日常</span><span id="clock">09:00 AM</span><button id="pause" class="quiet" aria-pressed="false">暂停移动</button></div><div class="scene-action"><span id="proximity">探索办公室，走近一位伙伴</span><button id="interact" disabled><span>开始交谈</span> <kbd>E</kbd></button></div><canvas id="world" width="840" height="560" tabindex="0" aria-label="办公室游戏场景。使用WASD或方向键移动，靠近角色按E交谈。也可使用下方方向按钮。"></canvas></div>
 <div class="under-scene"><p><kbd>W A S D</kbd> / <kbd>↑ ↓ ← →</kbd> 移动 <span>·</span> <kbd>E</kbd> 交谈 <span>·</span> <kbd>Esc</kbd> 结束对话</p><span>进度保存在此浏览器</span></div>
 <div class="touch-pad" aria-label="移动控制"><button data-move="ArrowUp" aria-label="向上移动">↑</button><div><button data-move="ArrowLeft" aria-label="向左移动">←</button><button data-move="ArrowDown" aria-label="向下移动">↓</button><button data-move="ArrowRight" aria-label="向右移动">→</button></div></div>
 <section class="journal"><div class="section-title"><h2>小镇动态</h2><button id="export-log" class="quiet">导出记录</button></div><div id="logs" role="log" aria-live="polite"></div></section></section>
 <aside class="side-panel"><section id="residents-panel"><div class="section-title"><h2>办公室的伙伴</h2><span class="counter">03</span></div><p class="muted">每个人，都有自己的故事。</p><div id="residents"></div><div class="note"><span>小镇贴士</span><p>告诉伙伴你的名字、兴趣或今天的心情。下一次见面，他们会记得。</p><small>演示模式使用规则回复；AI 模式需要配置模型。</small></div></section>
-<section id="conversation" hidden><div class="section-title"><div><span class="eyebrow">正在交谈</span><h2 id="chat-name"></h2></div><button id="close-chat" class="quiet" aria-label="结束对话">结束 ×</button></div><p id="chat-role" class="muted"></p><div class="relationship"><span id="relation-text"></span><progress id="affinity" max="100" value="0"></progress></div><div class="tabs" role="tablist" aria-label="角色信息"><button id="tab-chat" role="tab" aria-selected="true">对话</button><button id="tab-memory" role="tab" aria-selected="false">记忆</button></div><div id="messages" role="log" aria-live="polite"></div><div id="memories" hidden></div><form id="chat-form"><label for="message">说点什么吧</label><textarea id="message" placeholder="你好，很高兴认识你！" maxlength="1000" rows="3" required></textarea><div class="form-footer"><span id="send-status">Enter 发送 · Shift + Enter 换行</span><button id="send" type="submit">发送</button></div></form></section>
+<section id="conversation" aria-labelledby="chat-name" hidden><div class="section-title"><div><span class="eyebrow">正在交谈</span><h2 id="chat-name" tabindex="-1"></h2></div><button id="close-chat" class="quiet" aria-label="结束对话">结束 ×</button></div><p id="chat-role" class="muted"></p><div class="relationship"><span id="relation-text"></span><progress id="affinity" max="100" value="0"></progress></div><div class="tabs" role="tablist" aria-label="角色信息"><button id="tab-chat" role="tab" aria-selected="true">对话</button><button id="tab-memory" role="tab" aria-selected="false">记忆</button></div><div id="messages" role="log" aria-live="polite"></div><div id="memories" hidden></div><form id="chat-form"><button id="starter" class="chat-starter" type="button" hidden>你今天在忙什么？</button><label for="message">说点什么吧</label><textarea id="message" placeholder="你好，很高兴认识你！" maxlength="1000" rows="3" required></textarea><div class="form-footer"><span id="send-status">Enter 发送 · Shift + Enter 换行</span><button id="send" type="submit">发送</button></div></form></section>
 </aside></main><footer><span>CYBER TOWN <span class="muted">/</span> 每一次交谈，都留下点什么。</span><span>慢一点，认识一个新朋友。</span></footer><div id="toast" role="status" hidden></div>
 <dialog id="settings-dialog"><div class="section-title"><h2>设置与存档</h2><button id="close-settings" class="quiet" aria-label="关闭设置">关闭 ×</button></div><p>对话、好感度与记忆保存在当前浏览器。清除浏览器数据会丢失进度，建议先导出存档。</p><div class="setting-row"><h3>我的小镇存档</h3><button id="export-save">导出存档</button><label class="file-label" for="import-save">导入存档</label><input id="import-save" type="file" accept="application/json,.json"><p id="import-status" aria-live="polite"></p></div><button id="reset" class="danger">重置此浏览器的小镇</button></dialog>`;
 
 const $ = (s) => document.querySelector(s);
+const mobileChat = matchMedia("(max-width: 740px)");
+const viewport = window.visualViewport;
+function syncChatViewport() {
+  if (!viewport || !document.body.classList.contains("chat-open")) return;
+  document.body.style.setProperty("--chat-viewport-top", `${viewport.offsetTop}px`);
+  document.body.style.setProperty("--chat-viewport-height", `${viewport.height}px`);
+}
+viewport?.addEventListener("resize", syncChatViewport);
+viewport?.addEventListener("scroll", syncChatViewport);
 let currentSave;
 let storageProblem = "";
 try {
@@ -154,6 +163,17 @@ function renderResidents() {
     $("#residents").append(button);
   }
 }
+function appendChatMessage(role, text) {
+  const message = document.createElement("div");
+  message.className = `message ${role}`;
+  const label = document.createElement("small");
+  label.textContent = role === "user" ? "你" : selected.name;
+  const content = document.createElement("p");
+  content.textContent = text;
+  message.append(label, content);
+  $("#messages").append(message);
+}
+
 function renderChat() {
   if (!selected) return;
   const r = state.residents[selected.id];
@@ -163,22 +183,9 @@ function renderChat() {
     `${relationship(r.affinity)} · 好感度 ${r.affinity}/100`;
   $("#affinity").value = r.affinity;
   $("#messages").replaceChildren();
-  if (!r.history.length) {
-    const p = document.createElement("p");
-    p.className = "empty";
-    p.textContent = `你走到了${selected.name}身边。打个招呼，让对方认识你吧。`;
-    $("#messages").append(p);
-  }
-  for (const m of r.history) {
-    const p = document.createElement("div");
-    p.className = `message ${m.role}`;
-    const label = document.createElement("small");
-    label.textContent = m.role === "user" ? "你" : selected.name;
-    const content = document.createElement("p");
-    content.textContent = m.content;
-    p.append(label, content);
-    $("#messages").append(p);
-  }
+  $("#starter").hidden = r.history.length > 0;
+  if (!r.history.length) appendChatMessage("assistant", selected.greeting);
+  for (const m of r.history) appendChatMessage(m.role, m.content);
   $("#messages").scrollTop = $("#messages").scrollHeight;
   $("#memories").replaceChildren();
   for (const m of [...r.memories].reverse()) {
@@ -195,24 +202,27 @@ function updateMovement() {
   world.setEnabled(!paused && !selected && !$("#settings-dialog").open);
 }
 function openChat(n) {
+  if (selected || busy) return;
   if (!n) {
     toast("再靠近伙伴一点，就可以交谈。");
     return;
   }
   if (Math.hypot(n.x - state.player.x, n.y - state.player.y) >= 82) {
     world.focus(n.id);
-    toast(`先走到${n.name}身边，再按 E 或点击交谈。`);
+    $("#world").focus({ preventScroll: true });
+    toast(`先走到${n.name}身边，再${mobileChat.matches ? "点击交谈按钮" : "按 E 或点击交谈"}。`);
     return;
   }
-  if (busy) return;
   selected = n;
   world.focus(n.id);
   $("#residents-panel").hidden = true;
   $("#conversation").hidden = false;
+  document.body.classList.add("chat-open");
+  syncChatViewport();
   showTab(false);
   renderChat();
   updateMovement();
-  $("#message").focus();
+  $(mobileChat.matches ? "#chat-name" : "#message").focus({ preventScroll: true });
 }
 function closeChat() {
   if (busy) {
@@ -222,9 +232,10 @@ function closeChat() {
   selected = null;
   world.focus(null);
   $("#conversation").hidden = true;
+  document.body.classList.remove("chat-open");
   $("#residents-panel").hidden = false;
   updateMovement();
-  $("#world").focus();
+  $("#world").focus({ preventScroll: true });
 }
 function showTab(memory) {
   $("#messages").hidden = memory;
@@ -235,6 +246,11 @@ function showTab(memory) {
 }
 $("#tab-chat").onclick = () => showTab(false);
 $("#tab-memory").onclick = () => showTab(true);
+$("#starter").onclick = () => {
+  const input = $("#message");
+  if (!input.value.trim()) input.value = "你好，你今天在忙什么？";
+  input.focus();
+};
 $("#close-chat").onclick = closeChat;
 $("#interact").onclick = () => openChat(nearestNPC(state.player, NPCS));
 $("#pause").onclick = () => {
@@ -442,19 +458,24 @@ $("#reset").onclick = async () => {
     }
   }
 };
-setInterval(() => {
+function updateSceneStatus() {
   const n = nearestNPC(state.player, NPCS);
   $("#proximity").textContent = selected
     ? `正在与${selected.name}交谈`
     : n
-      ? `${n.name}就在身边，打个招呼吧`
+      ? n.id === "engineer" && state.residents.engineer.history.length === 0
+        ? "张三在旁边，正向你打招呼。"
+        : `${n.name}就在身边，打个招呼吧`
       : "探索办公室，走近一位伙伴";
   $("#interact").disabled = !!selected || !n;
+  $("#interact span").textContent = n ? `和${n.name}聊聊` : "开始交谈";
   $("#clock").textContent = new Date().toLocaleTimeString("zh-CN", {
     hour: "2-digit",
     minute: "2-digit",
   });
-}, 300);
+}
+updateSceneStatus();
+setInterval(updateSceneStatus, 300);
 setInterval(() => {
   if (!document.hidden && mode !== "offline") refreshAmbient();
 }, 300000);

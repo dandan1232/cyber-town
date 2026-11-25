@@ -22,6 +22,7 @@ test("new saves and residents have independent histories", () => {
   assert.equal(a.residents.designer.history.length, 0);
   assert.equal(b.residents.engineer.history.length, 0);
   assert.equal(canMove(a.player.x, a.player.y), true);
+  assert.equal(nearestNPC(a.player, NPCS)?.id, "engineer");
 });
 
 test("save import filters null, invalid roles and invalid dates without crashing", () => {

@@ -4,7 +4,7 @@ export const LEGACY_STORAGE_KEY = "cyber-town:v1";
 export function freshState() {
   return {
     version: 1,
-    player: { x: 420, y: 310 },
+    player: { x: 310, y: 245 },
     residents: Object.fromEntries(
       NPCS.map((n) => [n.id, { affinity: 0, history: [], memories: [] }]),
     ),

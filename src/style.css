@@ -186,16 +186,16 @@ p {
   image-rendering: pixelated;
   outline-offset: -4px;
 }
-.scene-bottom {
+.scene-action {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  padding: 10px 6px 3px;
+  padding: 5px 6px 8px;
   font-size: 13px;
   color: #d3dbc5;
 }
-.scene-bottom button {
+.scene-action button {
   padding: 8px 12px;
   font-size: 13px;
 }
@@ -206,7 +206,7 @@ kbd {
   padding: 2px 5px;
   border-radius: 3px;
 }
-.scene-bottom kbd {
+.scene-action kbd {
   margin-left: 6px;
   border-color: #7f7358;
 }
@@ -443,6 +443,24 @@ progress::-webkit-progress-value {
 .empty {
   font-size: 14px;
   color: #b9c7af;
+}
+.chat-starter {
+  display: block;
+  width: fit-content;
+  max-width: 100%;
+  min-height: 44px;
+  margin: 0 0 12px;
+  padding: 8px 12px;
+  background: #263c32;
+  border-color: #637355;
+  color: #f0c5a4;
+  font-size: 13px;
+  font-weight: 500;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.chat-starter:hover {
+  background: #354b3c;
 }
 .message {
   margin-bottom: 18px;
@@ -695,13 +713,16 @@ summary {
   .game-frame {
     padding: 4px;
   }
-  .scene-bottom {
+  .scene-action {
     font-size: 11px;
-    padding: 8px 3px 4px;
+    padding-inline: 3px;
   }
-  .scene-bottom button {
+  .scene-action button {
     font-size: 11px;
     padding: 7px;
+  }
+  .scene-action kbd {
+    display: none;
   }
   .game-chrome {
     font-size: 10px;
@@ -749,6 +770,97 @@ summary {
   }
   .note small {
     font-size: 12px;
+  }
+  body.chat-open {
+    background: #182d29;
+    overflow: hidden;
+  }
+  .chat-open .topbar,
+  .chat-open .game-column,
+  .chat-open footer {
+    visibility: hidden;
+  }
+  .chat-open .side-panel {
+    position: fixed;
+    inset: var(--chat-viewport-top, 0px) 0 0;
+    height: var(--chat-viewport-height, 100dvh);
+    z-index: 9;
+    padding: max(8px, env(safe-area-inset-top))
+      max(16px, env(safe-area-inset-right))
+      max(10px, env(safe-area-inset-bottom))
+      max(16px, env(safe-area-inset-left));
+    border: 0;
+    background: #182d29;
+  }
+  .chat-open #conversation {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    overflow: auto;
+    overscroll-behavior: contain;
+  }
+  .chat-open #conversation > :not(#messages, #memories) {
+    flex-shrink: 0;
+  }
+  .chat-open #conversation > .section-title {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    background: #182d29;
+  }
+  .chat-open #conversation > .section-title .eyebrow {
+    display: none;
+  }
+  .chat-open #chat-role {
+    margin: 0 0 4px;
+  }
+  .chat-open .relationship {
+    margin: 4px 0;
+  }
+  .chat-open .relationship progress {
+    margin-top: 5px;
+  }
+  .chat-open #messages,
+  .chat-open #memories {
+    flex: 1 1 0;
+    height: auto;
+    min-height: 45px;
+    padding-top: 8px;
+    padding-bottom: 8px;
+  }
+  .chat-open #chat-form {
+    padding-top: 8px;
+  }
+  .chat-open #chat-form label {
+    margin-bottom: 4px;
+  }
+  .chat-open #message {
+    display: block;
+    height: 64px;
+    min-height: 52px;
+    padding: 8px;
+    resize: none;
+    font-size: 16px;
+  }
+  .chat-open .form-footer {
+    margin-top: 6px;
+  }
+  .chat-open #close-chat,
+  .chat-open #send {
+    min-height: 44px;
+  }
+  .chat-open #toast {
+    top: calc(
+      var(--chat-viewport-top, 0px) + max(8px, env(safe-area-inset-top)) + 46px
+    );
+    bottom: auto;
+    width: max-content;
+    pointer-events: none;
+  }
+}
+@media (max-width: 740px), (pointer: coarse) {
+  .scene-action button {
+    min-height: 44px;
   }
 }
 @media (prefers-reduced-motion: reduce) {

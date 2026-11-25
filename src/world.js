@@ -179,11 +179,16 @@ export function createWorld(canvas, npcs, player, interact, onMove) {
     requestAnimationFrame(draw);
   }
   addEventListener("keydown", (e) => {
+    const active = document.activeElement;
     if (
-      ["INPUT", "TEXTAREA", "BUTTON"].includes(
-        document.activeElement?.tagName,
-      ) ||
-      !enabled
+      !enabled ||
+      e.defaultPrevented ||
+      e.isComposing ||
+      e.altKey ||
+      e.ctrlKey ||
+      e.metaKey ||
+      active?.isContentEditable ||
+      ["INPUT", "TEXTAREA", "SELECT"].includes(active?.tagName)
     )
       return;
     const key = e.key.length === 1 ? e.key.toLowerCase() : e.key;
