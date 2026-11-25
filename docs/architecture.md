@@ -14,6 +14,7 @@ flowchart LR
     UI <--> Store[浏览器本地存档]
     UI --> Status[GET /api/status]
     UI --> Chat[POST /api/chat]
+    UI <-->|问题与行动便签| Consult[POST /api/consult]
     UI --> Ambient[背景台词接口]
     Chat --> Validate[参数校验与记忆筛选]
     Validate --> Mode{配置模式}
@@ -37,6 +38,7 @@ flowchart LR
 | `src/daily.js`   | 今日小事的日期轮换、事件内容和选择校验        |
 | `api/status.js`  | 返回模式与可公开的服务状态                   |
 | `api/chat.js`    | 输入校验、上下文组织、模型请求、关系变化约束 |
+| `api/consult.js` | 一次会诊的输入校验、三条建议和下一步生成     |
 | `api/ambient.js` | 批量生成背景台词                             |
 
 ## 3. 一次对话
@@ -86,6 +88,24 @@ flowchart LR
 ```
 
 示例说明结构，回复会随上下文变化。`at` 是毫秒时间戳，`npcId` 必须为已知角色。`saveVersion` 用于识别当前浏览器存档格式，AI 模式会提示旧页面刷新后继续。旧网页在演示模式仍可接收 `memory` 字段。配置访问口令时使用 `x-access-key` 请求头，不放入 URL。
+
+### POST `/api/consult`
+
+请求体为 `{ "question": "社区预约网页的入口怎么改？" }`。问题去掉首尾空白后须为 1–1000 字。接口沿用现有访问口令与模型配置，返回结构如下。
+
+```json
+{
+  "mode": "ai",
+  "advice": {
+    "engineer": "先把预约入口做成首页一处清晰、可点击的按钮。",
+    "product": "请两位长辈从首页独立尝试预约，记录他们在哪里停下。",
+    "designer": "用「我要预约」作为按钮文字，并放在首页主要区域。"
+  },
+  "nextStep": "把首页按钮改为「我要预约」，请一位长辈试着点进去。"
+}
+```
+
+AI 模式把当前问题和固定角色设定组织成一次模型调用，统一校验三条建议和下一步。演示模式返回 `mode: "demo"`，由界面标记为规则示例。请求失败或取消时，页面保留草稿供再次提交。会诊草稿与便签留在当前页面，与小镇存档独立。
 
 ### `/api/ambient`
 

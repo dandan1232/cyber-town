@@ -179,6 +179,12 @@ p {
   font-size: 12px;
   padding: 5px;
 }
+.game-chrome .consult-entry {
+  border-color: #61725a;
+  border-radius: 4px;
+  padding-inline: 9px;
+  color: #e4e8cf;
+}
 .game-frame canvas {
   display: block;
   width: 100%;
@@ -700,6 +706,107 @@ dialog {
 dialog::backdrop {
   background: #101e1bd9;
 }
+dialog.consult-dialog {
+  width: min(620px, calc(100% - 32px));
+  max-width: none;
+  max-height: min(88dvh, calc(var(--consult-height, 100dvh) - 24px));
+  padding: 0;
+  overscroll-behavior: contain;
+}
+.consult-header {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  padding: 12px 22px;
+  background: #20382f;
+  border-bottom: 1px solid #4e6351;
+}
+.consult-header h2,
+.consult-note h3 {
+  margin: 0;
+}
+.consult-content {
+  padding: 16px 22px 22px;
+}
+#consult-question {
+  display: block;
+  min-height: 76px;
+  margin-top: 7px;
+  resize: vertical;
+}
+.consult-content #consult-privacy {
+  margin: 4px 0 10px;
+  font-size: 12px;
+}
+.consult-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.consult-actions button,
+#close-consult {
+  min-height: 44px;
+}
+#consult-status,
+#consult-copy-status {
+  margin: 6px 0 0;
+  color: #d9daba;
+  font-size: 13px;
+}
+#consult-status:empty,
+#consult-copy-status:empty {
+  display: none;
+}
+.consult-note {
+  margin-top: 16px;
+  padding: 14px 16px;
+  border: 1px solid #8e8765;
+  border-radius: 4px;
+  background: #e8dfbe;
+  color: #293b31;
+  overflow-wrap: anywhere;
+}
+#consult-mode {
+  font-size: 12px;
+  color: #4a5b43;
+}
+#consult-result-question {
+  margin: 8px 0 12px;
+  white-space: pre-wrap;
+}
+#consult-advice {
+  margin: 0;
+  padding-block: 10px;
+  border-block: 1px solid #b3a98b;
+  display: grid;
+  grid-template-columns: minmax(0, 148px) minmax(0, 1fr);
+  gap: 8px 14px;
+  font-size: 14px;
+  line-height: 1.65;
+}
+#consult-advice dt {
+  font-weight: 600;
+}
+#consult-advice dd {
+  margin: 0;
+}
+.consult-next {
+  margin: 10px 0 0;
+}
+.consult-next strong {
+  margin-right: 0.65em;
+}
+.consult-copy-actions {
+  margin-top: 10px;
+}
+#consult-copy {
+  margin-left: auto;
+}
+.consult-note :focus-visible {
+  outline-color: #465d49;
+}
 dialog p,
 dialog label,
 dialog small {
@@ -808,6 +915,32 @@ summary {
   }
 }
 @media (max-width: 740px) {
+  dialog.consult-dialog[open] {
+    position: fixed;
+    inset: var(--consult-top, 0px) 0 auto;
+    margin: 0;
+    width: 100%;
+    height: var(--consult-height, 100dvh);
+    max-height: none;
+    border: 0;
+    border-radius: 0;
+  }
+  .consult-header {
+    padding: max(8px, env(safe-area-inset-top)) 16px 8px;
+  }
+  .consult-content {
+    padding: 12px 16px max(20px, env(safe-area-inset-bottom));
+  }
+  #consult-question {
+    font-size: 16px;
+  }
+  #consult-advice {
+    grid-template-columns: 1fr;
+    row-gap: 3px;
+  }
+  #consult-advice dd:not(:last-child) {
+    margin-bottom: 7px;
+  }
   .topbar {
     height: 76px;
     padding: 0 16px;
@@ -1003,7 +1136,8 @@ summary {
 }
 @media (max-width: 740px), (pointer: coarse) {
   .scene-action button,
-  .daily-board summary {
+  .daily-board summary,
+  .game-chrome .consult-entry {
     min-height: 44px;
   }
 }

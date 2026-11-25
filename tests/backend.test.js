@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import chat from "../api/chat.js";
 import status from "../api/status.js";
 import ambient from "../api/ambient.js";
+import consult from "../api/consult.js";
 import { mergeMemories, returnGreeting } from "../lib/memory.js";
 import {
   BROWSER_SAVE_VERSION,
@@ -371,4 +372,117 @@ test("ambient generates all residents in one model call", async () => {
     globalThis.fetch = originalFetch;
     delete process.env.LLM_API_KEY;
   }
+});
+
+test("consult validates requests and offers role-specific demo advice", async (t) => {
+  const previousKey = process.env.APP_ACCESS_KEY;
+  const previousModelKey = process.env.LLM_API_KEY;
+  delete process.env.LLM_API_KEY;
+  t.after(() => {
+    if (previousKey === undefined) delete process.env.APP_ACCESS_KEY;
+    else process.env.APP_ACCESS_KEY = previousKey;
+    if (previousModelKey === undefined) delete process.env.LLM_API_KEY;
+    else process.env.LLM_API_KEY = previousModelKey;
+  });
+  process.env.APP_ACCESS_KEY = "consult-test-key";
+  const options = { headers: { "x-access-key": "consult-test-key" } };
+  const question = "预约网页的入口，长辈找不到怎么办？";
+  const method = await request(consult, { question }, { method: "GET" });
+  assert.equal(method.statusCode, 405);
+  assert.equal(method.headers.Allow, "POST");
+  assert.equal((await request(consult, { question })).statusCode, 401);
+  for (const invalid of [undefined, null, 42, " \n ", "字".repeat(1001)]) {
+    assert.equal(
+      (await request(consult, { question: invalid }, options)).statusCode,
+      400,
+    );
+  }
+  const demo = await request(consult, { question }, options);
+  assert.equal(demo.statusCode, 200);
+  assert.equal(demo.headers["Cache-Control"], "no-store");
+  assert.deepEqual(Object.keys(demo.body), ["mode", "advice", "nextStep"]);
+  assert.equal(demo.body.mode, "demo");
+  assert.deepEqual(Object.keys(demo.body.advice), ["engineer", "product", "designer"]);
+  assert.match(demo.body.advice.engineer, /原型/);
+  assert.match(demo.body.advice.product, /两位目标用户/);
+  assert.match(demo.body.advice.designer, /首屏/);
+  assert.match(demo.body.nextStep, /今天/);
+  const generic = await request(
+    consult,
+    { question: " " + "字".repeat(1000) + " " },
+    options,
+  );
+  assert.equal(generic.statusCode, 200);
+  assert.notEqual(generic.body.nextStep, demo.body.nextStep);
+});
+
+test("consult calls the model once with only this question and rejects incomplete advice", async (t) => {
+  const previousKey = process.env.LLM_API_KEY;
+  process.env.LLM_API_KEY = "consult-model-test-key";
+  t.after(() => {
+    if (previousKey === undefined) delete process.env.LLM_API_KEY;
+    else process.env.LLM_API_KEY = previousKey;
+  });
+  const answer = {
+    advice: {
+      engineer: " 先试通一条最短流程 ",
+      product: "旁观一位用户完成操作",
+      designer: "简化首屏入口",
+      extra: "只应保留三位同事",
+    },
+    nextStep: " 画一张首屏草图给一位用户试用 ",
+    mode: "pretend",
+  };
+  const sent = [];
+  let modelReply = answer;
+  let upstreamOk = true;
+  t.mock.method(globalThis, "fetch", async (_url, init) => {
+    sent.push(JSON.parse(init.body));
+    return {
+      ok: upstreamOk,
+      json: async () => ({
+        choices: [{ message: { content: JSON.stringify(modelReply) } }],
+      }),
+    };
+  });
+  const question = "我要怎么验证这个预约入口？";
+  const body = {
+    question: " " + question + " ",
+    history: ["旧对话仅供本机查看"],
+    memories: ["此记忆不能进入会诊"],
+    affinity: 60,
+  };
+  const result = await request(consult, body);
+  assert.equal(result.statusCode, 200);
+  assert.deepEqual(result.body, {
+    mode: "ai",
+    advice: {
+      engineer: "先试通一条最短流程",
+      product: "旁观一位用户完成操作",
+      designer: "简化首屏入口",
+    },
+    nextStep: "画一张首屏草图给一位用户试用",
+  });
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0].messages.length, 2);
+  assert.deepEqual(sent[0].messages[1], { role: "user", content: question });
+  assert.doesNotMatch(JSON.stringify(sent), /旧对话仅供本机查看|此记忆不能进入会诊/);
+
+  for (const invalid of [
+    { ...answer, advice: { ...answer.advice, designer: " " } },
+    { ...answer, advice: { engineer: "只有一条建议" } },
+    { ...answer, nextStep: 42 },
+    { ...answer, nextStep: "字".repeat(241) },
+  ]) {
+    modelReply = invalid;
+    const failure = await request(consult, { question });
+    assert.equal(failure.statusCode, 502);
+    assert.match(failure.body.error, /会诊建议格式/);
+    assert.equal(failure.body.advice, undefined);
+  }
+  upstreamOk = false;
+  const unavailable = await request(consult, { question });
+  assert.equal(unavailable.statusCode, 502);
+  assert.match(unavailable.body.error, /模型服务暂时不可用/);
+  assert.equal(unavailable.body.advice, undefined);
 });

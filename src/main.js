@@ -8,6 +8,7 @@ import {
   returnGreeting,
 } from "../lib/memory.js";
 import { createWorld, nearestNPC, canMove } from "./world.js";
+import { consultMarkup, setupConsult } from "./consult.js";
 import {
   dailyDay,
   dailyStory,
@@ -27,7 +28,7 @@ document.querySelector("#app").innerHTML = `
 <header class="topbar"><a class="brand" href="/" aria-label="赛博小镇首页"><span class="brand-mark">▥</span><span>赛博小镇<small>CYBER TOWN</small></span></a><div class="top-actions"><span id="mode" class="mode">正在连接…</span><button id="settings" class="quiet">设置与存档</button></div></header>
 <main><section class="game-column"><div class="scene-heading"><div><span class="eyebrow">一个有记忆的小世界</span><h1>今天，和谁聊聊？</h1><p>走近一点，故事就开始了。</p></div><div class="room-label"><span class="live-dot"></span>共享办公室<small>ROOM 01 · 三位伙伴在这里</small></div></div>
 <div class="game-frame">
-  <div class="game-chrome"><span>小镇日常</span><span id="clock">09:00 AM</span><button id="pause" class="quiet" aria-pressed="false">暂停移动</button></div>
+  <div class="game-chrome"><button type="button" class="quiet consult-entry" id="open-consult" aria-haspopup="dialog">三人会诊</button><span id="clock">09:00 AM</span><button id="pause" class="quiet" aria-pressed="false">暂停移动</button></div>
   <div class="scene-action"><span id="proximity">探索办公室，走近一位伙伴</span><button id="interact" disabled><span>开始交谈</span> <kbd>E</kbd></button></div>
   <details class="daily-board" id="daily-board">
     <summary><span class="daily-label">今日小事</span><strong id="daily-title"></strong><span id="daily-status"></span></summary>
@@ -72,6 +73,7 @@ document.querySelector("#app").innerHTML = `
   </form>
 </section>
 </aside></main><footer><span>CYBER TOWN <span class="muted">/</span> 每一次交谈，都留下点什么。</span><span>慢一点，认识一个新朋友。</span></footer><div id="toast" role="status" hidden></div>
+${consultMarkup}
 <dialog id="settings-dialog"><div class="section-title"><h2>设置与存档</h2><button id="close-settings" class="quiet" aria-label="关闭设置">关闭 ×</button></div><p>对话、好感度、记忆和小事记录保存在当前浏览器。清除浏览器数据会丢失进度，建议先导出存档。</p><div class="setting-row"><h3>我的小镇存档</h3><button id="export-save">导出存档</button><label class="file-label" for="import-save">导入存档</label><input id="import-save" type="file" accept="application/json,.json"><p id="import-status" aria-live="polite"></p></div><button id="reset" class="danger">重置此浏览器的小镇</button></dialog>`;
 
 const $ = (s) => document.querySelector(s);
@@ -468,8 +470,19 @@ $("#cancel-memory-edit").onclick = () => {
 
 const world = createWorld($("#world"), NPCS, player, openChat, queuePositionSave);
 function updateMovement() {
-  world.setEnabled(!paused && !selected && !$("#settings-dialog").open);
+  world.setEnabled(
+    !paused && !selected && !$("#settings-dialog").open && !$("#consult-dialog").open,
+  );
 }
+setupConsult({
+  request: (question, signal) => api("consult", { question }, signal),
+  onToggle: updateMovement,
+  canOpen: () => {
+    if (!selected) return true;
+    toast("结束当前交谈后，就可以请三位同事一起出主意。");
+    return false;
+  },
+});
 function openChat(n) {
   if (selected || busy) return;
   if (!n) {
@@ -552,14 +565,15 @@ for (const button of document.querySelectorAll("[data-move]")) {
       world.keys.delete(button.dataset.move),
     );
 }
-async function api(path, body) {
+async function api(path, body, signal) {
+  const timeout = AbortSignal.timeout(29000);
   const response = await fetch(`/api/${path}`, {
     method: body ? "POST" : "GET",
     headers: {
       "Content-Type": "application/json",
     },
     ...(body ? { body: JSON.stringify(body) } : {}),
-    signal: AbortSignal.timeout(29000),
+    signal: signal ? AbortSignal.any([timeout, signal]) : timeout,
   });
   let data;
   try {
