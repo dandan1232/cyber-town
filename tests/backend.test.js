@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import chat from "../api/chat.js";
 import status from "../api/status.js";
 import ambient from "../api/ambient.js";
+import { mergeMemories, returnGreeting } from "../lib/memory.js";
 import { relationship, recentHistory, retrieveMemories } from "../lib/world.js";
 
 async function request(handler, body, options = {}) {
@@ -75,6 +76,23 @@ test("long-term retrieval ranks relevant memories and caps at five", () => {
   assert.equal(result.length, 5);
   assert.equal(result[0].text, "我喜欢喝咖啡");
 });
+test("old saves keep useful memories and prefer newer corrections for a return greeting", () => {
+  const now = Date.now();
+  const memories = mergeMemories([
+    { text: "我叫小雨，我喜欢写 Python。", at: now - 2000 },
+    { text: "你好，你今天忙什么？", at: now - 500 },
+    { text: "我的名字是小晴。", at: now - 1000 },
+    { text: "我在做社区工具预约网页。", at: now },
+  ]);
+  assert.deepEqual(memories.map(({ kind, text }) => [kind, text]), [
+    ["topic", "社区工具预约网页"],
+    ["name", "小晴"],
+    ["interest", "写 Python"],
+  ]);
+  assert.match(returnGreeting(memories), /社区工具预约网页.*进展/);
+  assert.doesNotMatch(returnGreeting(memories.filter((m) => m.kind !== "topic")), /网页/);
+  assert.equal(returnGreeting([]), "");
+});
 test("demo dialogue, memory, isolation, bounds and validation", async () => {
   delete process.env.LLM_API_KEY;
   delete process.env.APP_ACCESS_KEY;
@@ -119,6 +137,90 @@ test("demo dialogue, memory, isolation, bounds and validation", async () => {
     405,
   );
 });
+test("new dialogue stores selected memories and recalls only the current resident's saved facts", async () => {
+  const body = { ...input(), memoryVersion: 2 };
+  const intro = await request(chat, {
+    ...body,
+    message: "我叫小雨，我喜欢拼模型。我正在做社区工具预约网页。",
+  });
+  assert.equal(intro.statusCode, 200);
+  assert.equal(intro.body.memory, undefined);
+  assert.deepEqual(intro.body.memoryUpdates.map(({ kind, text }) => [kind, text]), [
+    ["name", "小雨"],
+    ["interest", "拼模型"],
+    ["topic", "社区工具预约网页"],
+  ]);
+  for (const message of [
+    "你好",
+    "我叫了外卖。",
+    "我叫的外卖到了。",
+    "我正在做什么项目？",
+    "我在做一个清单，这件事不要记。",
+    "我叫小朱，但请不要把这个名字记下来。",
+    "我正在做一个清单，但我已经不做这个了。",
+    "我在做一个清单但我决定停止了。",
+    "我准备停止做预约工具了。",
+  ]) {
+    assert.deepEqual((await request(chat, { ...body, message })).body.memoryUpdates, []);
+  }
+  const newTopic = await request(chat, {
+    ...body,
+    message: "我不再做预约工具了，我现在在做街区地图。",
+  });
+  assert.equal(newTopic.body.memoryUpdates[0].text, "街区地图");
+  const correction = await request(chat, {
+    ...body,
+    memories: intro.body.memoryUpdates,
+    message: "以后叫我小晴。",
+  });
+  assert.match(correction.body.reply, /小晴/);
+  const memories = mergeMemories(intro.body.memoryUpdates, correction.body.memoryUpdates);
+  const recalled = await request(chat, {
+    ...body,
+    memories,
+    message: "我的称呼和爱好分别是什么？",
+  });
+  assert.match(recalled.body.reply, /小晴.*拼模型|拼模型.*小晴/);
+  assert.doesNotMatch(recalled.body.reply, /小雨/);
+  assert.doesNotMatch(recalled.body.reply, /网页/);
+  for (const [message, wanted, omitted] of [
+    ["你还记得我叫什么吗？", /小晴/, /拼模型|网页/],
+    ["我的爱好是什么？", /拼模型/, /小晴|网页/],
+    ["你记得我上次提到的项目叫什么吗？", /网页/, /小晴|拼模型/],
+    ["你还记得什么？", /小晴.*拼模型|拼模型.*小晴/, /小雨/],
+  ]) {
+    const answer = await request(chat, { ...body, memories, message });
+    assert.match(answer.body.reply, wanted);
+    assert.doesNotMatch(answer.body.reply, omitted);
+  }
+  const hidden = await request(chat, {
+    ...body,
+    npcId: "designer",
+    history: [{ role: "user", content: "我叫小雨。", at: Date.now() }],
+    message: "还记得我叫什么吗？",
+  });
+  assert.doesNotMatch(hidden.body.reply, /小雨|小晴/);
+  const malformed = await request(chat, {
+    ...body,
+    memories: [{ kind: "other", text: "内容", at: Date.now() }],
+  });
+  assert.equal(malformed.statusCode, 400);
+});
+test("edited memories from a faster browser clock can be used and corrected", async () => {
+  const at = Date.now() + 5 * 60000;
+  const body = {
+    ...input(),
+    message: "你记得我的名字吗？",
+    memories: [{ kind: "name", text: "小晴", at }],
+  };
+  assert.equal((await request(chat, body)).statusCode, 400);
+  const current = { ...body, memoryVersion: 2 };
+  const recall = await request(chat, current);
+  assert.equal(recall.statusCode, 200);
+  assert.match(recall.body.reply, /小晴/);
+  const correction = await request(chat, { ...current, message: "请叫我小雨。" });
+  assert.equal(mergeMemories(current.memories, correction.body.memoryUpdates)[0].text, "小雨");
+});
 test("optional access key is checked and never exposed by status", async () => {
   process.env.APP_ACCESS_KEY = "private-test-key";
   try {
@@ -142,6 +244,7 @@ test("optional access key is checked and never exposed by status", async () => {
 test("AI context, bounded sentiment, invalid responses, upstream failures and timeout", async () => {
   process.env.LLM_API_KEY = "secret-test-key";
   const originalFetch = globalThis.fetch;
+  const currentInput = { ...input(), memoryVersion: 2 };
   try {
     let seen;
     globalThis.fetch = async (url, init) => {
@@ -156,6 +259,7 @@ test("AI context, bounded sentiment, invalid responses, upstream failures and ti
                   reply: "你好小鱼",
                   delta: 100,
                   reason: "友好",
+                  topic_quote: "12345678901",
                 }),
               },
             },
@@ -163,37 +267,64 @@ test("AI context, bounded sentiment, invalid responses, upstream failures and ti
         }),
       };
     };
-    const result = await request(chat, {
+    const stale = await request(chat, {
       ...input(),
       memories: [{ text: "我叫小鱼", at: Date.now() }],
+    });
+    assert.equal(stale.statusCode, 409);
+    assert.match(stale.body.error, /刷新页面/);
+    assert.equal(seen, undefined);
+    const result = await request(chat, {
+      ...currentInput,
+      memories: [{ kind: "name", text: "小鱼", at: Date.now() }],
     });
     assert.equal(result.statusCode, 200);
     assert.equal(result.body.mode, "ai");
     assert.equal(result.body.delta, 5);
     assert.match(seen.messages[1].content, /小鱼/);
     assert.equal(seen.messages.at(-1).role, "user");
+    assert.deepEqual(result.body.memoryUpdates, []);
+    const selected = await request(chat, {
+      ...input(),
+      memoryVersion: 2,
+      message: "我的项目同事电话是12345678901。",
+      memories: [{ kind: "name", text: "小鱼", at: Date.now() + 5 * 60000 }],
+      history: [{ role: "assistant", content: "上条消息", at: Date.now() + 5 * 60000 }],
+    });
+    assert.equal(selected.statusCode, 200);
+    assert.deepEqual(selected.body.memoryUpdates, []);
+    assert.match(seen.messages[1].content, /称呼.*小鱼/);
+    assert.equal(seen.messages[2].content, "上条消息");
+    const topic = await request(chat, {
+      ...input(),
+      memoryVersion: 2,
+      message: "我正在搭建团队的社区看板。",
+    });
+    assert.deepEqual(topic.body.memoryUpdates.map(({ kind, text }) => [kind, text]), [
+      ["topic", "团队的社区看板"],
+    ]);
     globalThis.fetch = async () => ({
       ok: false,
       status: 401,
       json: async () => ({ error: "secret-test-key" }),
     });
-    const failure = await request(chat, input());
+    const failure = await request(chat, currentInput);
     assert.equal(failure.statusCode, 502);
     assert.doesNotMatch(JSON.stringify(failure.body), /secret-test-key/);
     globalThis.fetch = async () => ({
       ok: true,
       json: async () => ({ choices: [{ message: { content: "{}" } }] }),
     });
-    assert.equal((await request(chat, input())).statusCode, 502);
+    assert.equal((await request(chat, currentInput)).statusCode, 502);
     globalThis.fetch = async () => ({
       ok: true,
       json: async () => ({ choices: [{ message: { content: "null" } }] }),
     });
-    assert.equal((await request(chat, input())).statusCode, 502);
+    assert.equal((await request(chat, currentInput)).statusCode, 502);
     globalThis.fetch = async () => {
       throw Object.assign(new Error("timeout"), { name: "TimeoutError" });
     };
-    assert.equal((await request(chat, input())).statusCode, 504);
+    assert.equal((await request(chat, currentInput)).statusCode, 504);
   } finally {
     globalThis.fetch = originalFetch;
     delete process.env.LLM_API_KEY;

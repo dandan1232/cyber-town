@@ -1,5 +1,12 @@
 import "./style.css";
-import { NPCS, relationship, retrieveMemories } from "../lib/world.js";
+import { NPCS, relationship } from "../lib/world.js";
+import {
+  identifyMemories,
+  memoryLabels,
+  MEMORY_LIMITS,
+  mergeMemories,
+  returnGreeting,
+} from "../lib/memory.js";
 import { createWorld, nearestNPC, canMove } from "./world.js";
 import {
   freshState,
@@ -7,6 +14,7 @@ import {
   updateSave,
   validateState,
   STORAGE_KEY,
+  PREVIOUS_STORAGE_KEY,
   LEGACY_STORAGE_KEY,
 } from "./storage.js";
 
@@ -17,8 +25,30 @@ document.querySelector("#app").innerHTML = `
 <div class="under-scene"><p><kbd>W A S D</kbd> / <kbd>↑ ↓ ← →</kbd> 移动 <span>·</span> <kbd>E</kbd> 交谈 <span>·</span> <kbd>Esc</kbd> 结束对话</p><span>进度保存在此浏览器</span></div>
 <div class="touch-pad" aria-label="移动控制"><button data-move="ArrowUp" aria-label="向上移动">↑</button><div><button data-move="ArrowLeft" aria-label="向左移动">←</button><button data-move="ArrowDown" aria-label="向下移动">↓</button><button data-move="ArrowRight" aria-label="向右移动">→</button></div></div>
 <section class="journal"><div class="section-title"><h2>小镇动态</h2><button id="export-log" class="quiet">导出记录</button></div><div id="logs" role="log" aria-live="polite"></div></section></section>
-<aside class="side-panel"><section id="residents-panel"><div class="section-title"><h2>办公室的伙伴</h2><span class="counter">03</span></div><p class="muted">每个人，都有自己的故事。</p><div id="residents"></div><div class="note"><span>小镇贴士</span><p>告诉伙伴你的名字、兴趣或今天的心情。下一次见面，他们会记得。</p><small>演示模式使用规则回复；AI 模式需要配置模型。</small></div></section>
-<section id="conversation" aria-labelledby="chat-name" hidden><div class="section-title"><div><span class="eyebrow">正在交谈</span><h2 id="chat-name" tabindex="-1"></h2></div><button id="close-chat" class="quiet" aria-label="结束对话">结束 ×</button></div><p id="chat-role" class="muted"></p><div class="relationship"><span id="relation-text"></span><progress id="affinity" max="100" value="0"></progress></div><div class="tabs" role="tablist" aria-label="角色信息"><button id="tab-chat" role="tab" aria-selected="true">对话</button><button id="tab-memory" role="tab" aria-selected="false">记忆</button></div><div id="messages" role="log" aria-live="polite"></div><div id="memories" hidden></div><form id="chat-form"><button id="starter" class="chat-starter" type="button" hidden>你今天在忙什么？</button><label for="message">说点什么吧</label><textarea id="message" placeholder="你好，很高兴认识你！" maxlength="1000" rows="3" required></textarea><div class="form-footer"><span id="send-status">Enter 发送 · Shift + Enter 换行</span><button id="send" type="submit">发送</button></div></form></section>
+<aside class="side-panel"><section id="residents-panel"><div class="section-title"><h2>办公室的伙伴</h2><span class="counter">03</span></div><p class="muted">每个人，都有自己的故事。</p><div id="residents"></div><div class="note"><span>小镇贴士</span><p>告诉伙伴你的称呼、兴趣或最近在做的事。下次见面，可以接着聊。</p></div></section>
+<section id="conversation" aria-labelledby="chat-name" hidden>
+  <div class="section-title"><div><span class="eyebrow">正在交谈</span><h2 id="chat-name" tabindex="-1"></h2></div><button id="close-chat" class="quiet" aria-label="结束对话">结束 ×</button></div>
+  <p id="chat-role" class="muted"></p>
+  <div class="relationship"><span id="relation-text"></span><progress id="affinity" max="100" value="0"></progress></div>
+  <div class="tabs" role="tablist" aria-label="角色信息"><button id="tab-chat" role="tab" aria-selected="true">对话</button><button id="tab-memory" role="tab" aria-selected="false">记忆</button></div>
+  <div id="messages" role="log" aria-live="polite"></div>
+  <div id="memories" hidden>
+    <div id="memory-list"></div>
+    <form id="memory-editor" hidden>
+      <label id="memory-editor-label" for="memory-text"></label>
+      <input id="memory-text" type="text" required>
+      <div class="memory-actions"><button type="submit">保存更正</button><button class="quiet" id="cancel-memory-edit" type="button">取消</button></div>
+    </form>
+    <p id="memory-hint" class="muted" hidden>更正或删除后，接下来的聊天会从新消息开始。旧聊天仍可在本机查看。</p>
+  </div>
+  <form id="chat-form">
+    <button id="starter" class="chat-starter" type="button" hidden>你今天在忙什么？</button>
+    <label for="message">说点什么吧</label>
+    <textarea id="message" placeholder="你好，很高兴认识你！" maxlength="1000" rows="3" aria-describedby="chat-privacy" required></textarea>
+    <p id="chat-privacy" class="muted">AI 模式会把当前消息、近期对话和这位伙伴的记忆发给模型。</p>
+    <div class="form-footer"><span id="send-status" aria-live="polite">Enter 发送 · Shift + Enter 换行</span><button id="send" type="submit">发送</button></div>
+  </form>
+</section>
 </aside></main><footer><span>CYBER TOWN <span class="muted">/</span> 每一次交谈，都留下点什么。</span><span>慢一点，认识一个新朋友。</span></footer><div id="toast" role="status" hidden></div>
 <dialog id="settings-dialog"><div class="section-title"><h2>设置与存档</h2><button id="close-settings" class="quiet" aria-label="关闭设置">关闭 ×</button></div><p>对话、好感度与记忆保存在当前浏览器。清除浏览器数据会丢失进度，建议先导出存档。</p><div class="setting-row"><h3>我的小镇存档</h3><button id="export-save">导出存档</button><label class="file-label" for="import-save">导入存档</label><input id="import-save" type="file" accept="application/json,.json"><p id="import-status" aria-live="polite"></p></div><button id="reset" class="danger">重置此浏览器的小镇</button></dialog>`;
 
@@ -49,6 +79,10 @@ let selected = null,
   busy = false,
   paused = false,
   mode = "connecting";
+const greetedResidents = new Map();
+let greetFromMemory = false;
+let editingMemory = null;
+let savingMemory = false;
 let toastTimer;
 function toast(message) {
   $("#toast").textContent = message;
@@ -184,19 +218,142 @@ function renderChat() {
   $("#affinity").value = r.affinity;
   $("#messages").replaceChildren();
   $("#starter").hidden = r.history.length > 0;
-  if (!r.history.length) appendChatMessage("assistant", selected.greeting);
+  const greeting = greetFromMemory ? returnGreeting(r.memories) : "";
+  if (!r.history.length && !greeting)
+    appendChatMessage("assistant", selected.greeting);
   for (const m of r.history) appendChatMessage(m.role, m.content);
+  if (greeting) appendChatMessage("assistant", greeting);
   $("#messages").scrollTop = $("#messages").scrollHeight;
-  $("#memories").replaceChildren();
-  for (const m of [...r.memories].reverse()) {
-    const p = document.createElement("p");
-    p.className = "memory";
-    p.textContent = m.text;
-    $("#memories").append(p);
-  }
-  if (!r.memories.length)
-    $("#memories").textContent = "还没有共同记忆。聊聊你的名字或兴趣吧。";
+  renderMemories(r.memories);
 }
+
+function renderMemories(memories) {
+  const list = $("#memory-list");
+  list.replaceChildren();
+  for (const memory of memories) {
+    const label = memoryLabels[memory.kind];
+    const item = document.createElement("article");
+    item.className = "memory";
+    const title = document.createElement("h3");
+    title.textContent = label;
+    const text = document.createElement("p");
+    text.textContent = memory.text;
+    const actions = document.createElement("div");
+    actions.className = "memory-actions";
+    const edit = document.createElement("button");
+    edit.type = "button";
+    edit.className = "quiet";
+    edit.textContent = "更正";
+    edit.setAttribute("aria-label", `更正${label}`);
+    edit.onclick = () => openMemoryEditor(memory);
+    const remove = document.createElement("button");
+    remove.type = "button";
+    remove.className = "quiet";
+    remove.textContent = "删除";
+    remove.setAttribute("aria-label", `删除${label}`);
+    remove.onclick = () => forgetMemory(memory);
+    actions.append(edit, remove);
+    item.append(title, text, actions);
+    list.append(item);
+  }
+  $("#memory-hint").hidden = !memories.length;
+  if (!memories.length) {
+    const empty = document.createElement("p");
+    empty.className = "empty";
+    empty.textContent = "还没有共同记忆。可以聊聊你的兴趣，或最近在做的事。";
+    list.append(empty);
+  }
+}
+
+function closeMemoryEditor() {
+  editingMemory = null;
+  $("#memory-editor").hidden = true;
+}
+
+function memorySelection(memory) {
+  if (busy || savingMemory || !selected) {
+    toast("请等当前操作完成，再修改记忆。");
+    return null;
+  }
+  return { memory, npcId: selected.id, generation: currentSave.generation };
+}
+
+function openMemoryEditor(memory) {
+  const selection = memorySelection(memory);
+  if (!selection) return;
+  editingMemory = selection;
+  $("#memory-editor-label").textContent = `更正${memoryLabels[memory.kind]}`;
+  const input = $("#memory-text");
+  input.maxLength = MEMORY_LIMITS[memory.kind];
+  input.value = memory.text;
+  $("#memory-editor").hidden = false;
+  input.focus();
+}
+
+function keepHistoryLocally(history) {
+  return history.map((message) => ({ ...message, localOnly: true }));
+}
+
+async function saveMemory({ memory, npcId, generation }, text) {
+  savingMemory = true;
+  try {
+    const persisted = await writeProgress((latest) => {
+      if (latest.generation !== generation)
+        throw new SaveConflict("存档已替换，请重新打开记忆。");
+      const resident = latest.state.residents[npcId];
+      const present = resident.memories.find((item) => item.kind === memory.kind);
+      if (present?.at !== memory.at || present?.text !== memory.text)
+        throw new SaveConflict("这条记忆已经更新，请重新查看。");
+      const memories = resident.memories.filter((item) => item.kind !== memory.kind);
+      const nextResident = {
+        ...resident,
+        history: keepHistoryLocally(resident.history),
+        memories: text
+          ? mergeMemories(memories, [{ kind: memory.kind, text, at: Date.now() }])
+          : memories,
+      };
+      return {
+        ...latest,
+        revision: latest.revision + 1,
+        state: {
+          ...latest.state,
+          residents: { ...latest.state.residents, [npcId]: nextResident },
+        },
+      };
+    });
+    closeMemoryEditor();
+    if (selected && !$("#memories").hidden)
+      $("#tab-memory").focus({ preventScroll: true });
+    if (persisted) toast(text ? "记忆已更正。" : "记忆已删除。");
+  } catch (error) {
+    toast(error.message);
+  } finally {
+    savingMemory = false;
+  }
+}
+
+function forgetMemory(memory) {
+  const selection = memorySelection(memory);
+  if (selection && confirm(`删除这位伙伴的${memoryLabels[memory.kind]}记忆？`))
+    void saveMemory(selection, "");
+}
+
+$("#memory-editor").onsubmit = (event) => {
+  event.preventDefault();
+  if (!editingMemory || savingMemory) return;
+  const text = $("#memory-text").value.trim();
+  if (!text) {
+    toast("请输入新的记忆内容。");
+    return;
+  }
+  if (text === editingMemory.memory.text) closeMemoryEditor();
+  else void saveMemory(editingMemory, text);
+};
+$("#cancel-memory-edit").onclick = () => {
+  closeMemoryEditor();
+  $("#tab-memory").focus({ preventScroll: true });
+};
+
 const world = createWorld($("#world"), NPCS, player, openChat, queuePositionSave);
 function updateMovement() {
   world.setEnabled(!paused && !selected && !$("#settings-dialog").open);
@@ -214,12 +371,18 @@ function openChat(n) {
     return;
   }
   selected = n;
+  const today = new Date().toDateString();
+  greetFromMemory = greetedResidents.get(n.id) !== today;
+  greetedResidents.set(n.id, today);
   world.focus(n.id);
   $("#residents-panel").hidden = true;
   $("#conversation").hidden = false;
   document.body.classList.add("chat-open");
   syncChatViewport();
   showTab(false);
+  $("#send-status").textContent = mobileChat.matches
+    ? ""
+    : "Enter 发送 · Shift + Enter 换行";
   renderChat();
   updateMovement();
   $(mobileChat.matches ? "#chat-name" : "#message").focus({ preventScroll: true });
@@ -230,6 +393,7 @@ function closeChat() {
     return;
   }
   selected = null;
+  closeMemoryEditor();
   world.focus(null);
   $("#conversation").hidden = true;
   document.body.classList.remove("chat-open");
@@ -238,6 +402,7 @@ function closeChat() {
   $("#world").focus({ preventScroll: true });
 }
 function showTab(memory) {
+  if (!memory) closeMemoryEditor();
   $("#messages").hidden = memory;
   $("#memories").hidden = !memory;
   $("#chat-form").hidden = memory;
@@ -318,11 +483,30 @@ async function refreshAmbient() {
 }
 $("#chat-form").onsubmit = async (e) => {
   e.preventDefault();
-  if (!selected || busy) return;
+  if (!selected || busy || savingMemory) return;
   const message = $("#message").value.trim();
   if (!message) return;
+  if (!storageProblem) {
+    try {
+      syncSave(readSave(localStorage));
+    } catch {
+      toast("无法读取最新存档，请稍后重试。");
+      return;
+    }
+  }
+  if (!selected) {
+    toast("存档已替换，请重新打开对话。");
+    return;
+  }
   const npc = selected,
     r = state.residents[npc.id];
+  const correctedKinds = new Set(
+    identifyMemories(message, Date.now())
+      .filter((update) =>
+        r.memories.some((item) => item.kind === update.kind && item.text !== update.text),
+      )
+      .map((item) => item.kind),
+  );
   const generation = currentSave.generation;
   const residentBeforeSend = JSON.stringify(r);
   busy = true;
@@ -333,29 +517,43 @@ $("#chat-form").onsubmit = async (e) => {
     const result = await api("chat", {
       npcId: npc.id,
       message,
-      history: r.history.slice(-10),
-      memories: retrieveMemories(message, r.memories),
+      history: correctedKinds.size
+        ? []
+        : r.history.filter((entry) => !entry.localOnly).slice(-10),
+      memories: r.memories.filter((item) => !correctedKinds.has(item.kind)),
+      memoryVersion: 2,
       affinity: r.affinity,
     });
-    if (typeof result.reply !== "string" || !Number.isFinite(result.affinity))
+    if (
+      typeof result.reply !== "string" ||
+      !Number.isFinite(result.affinity) ||
+      !Array.isArray(result.memoryUpdates)
+    )
       throw new Error("回复格式有误，请重试。");
     const now = Date.now();
+    greetFromMemory = false;
     const persisted = await writeProgress((latest) => {
       if (latest.generation !== generation)
         throw new SaveConflict("存档已被替换，本次回复没有加入新存档。");
       const resident = latest.state.residents[npc.id];
       if (JSON.stringify(resident) !== residentBeforeSend)
         throw new SaveConflict("这个角色的对话在其他页面更新了，请重新发送。");
+      const updates = mergeMemories(result.memoryUpdates);
+      const corrections = new Set(
+        updates.filter((item) => correctedKinds.has(item.kind)).map((item) => item.kind),
+      );
+      const memories = mergeMemories(
+        resident.memories.filter((item) => !corrections.has(item.kind)),
+        updates,
+      );
       const nextResident = {
         affinity: result.affinity,
         history: [
-          ...resident.history,
+          ...(corrections.size ? keepHistoryLocally(resident.history) : resident.history),
           { role: "user", content: message, at: now },
           { role: "assistant", content: result.reply, at: now },
         ].slice(-50),
-        memories: result.memory?.text
-          ? [...resident.memories, result.memory].slice(-200)
-          : resident.memories,
+        memories,
       };
       return {
         generation,
@@ -498,11 +696,12 @@ if (!navigator.locks && !storageProblem)
   storageProblem = "当前浏览器无法自动保存进度，请手动导出存档。";
 if (storageProblem) {
   toast(storageProblem);
-} else if (currentSave.generation === "legacy") {
+} else {
   try {
     if (
       localStorage.getItem(STORAGE_KEY) === null &&
-      localStorage.getItem(LEGACY_STORAGE_KEY) !== null
+      (localStorage.getItem(PREVIOUS_STORAGE_KEY) !== null ||
+        localStorage.getItem(LEGACY_STORAGE_KEY) !== null)
     ) {
       void writeProgress((latest) => ({ ...latest }));
     }

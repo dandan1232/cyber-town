@@ -489,9 +489,44 @@ progress::-webkit-progress-value {
 }
 .memory {
   font-size: 13px;
-  padding: 12px;
+  padding: 8px 2px;
   border-bottom: 1px solid var(--line);
   overflow-wrap: anywhere;
+}
+.memory h3 {
+  color: #c3d3a8;
+  font-size: 12px;
+  margin: 0 0 4px;
+}
+.memory p {
+  margin: 0;
+}
+.memory-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 6px;
+}
+.memory-actions button {
+  font-size: 12px;
+}
+#memory-editor {
+  margin-top: 12px;
+  padding: 10px;
+  border: 1px solid #637355;
+  border-radius: 6px;
+}
+#memory-editor label {
+  display: block;
+  font-size: 13px;
+  margin-bottom: 6px;
+}
+#memory-hint,
+#chat-privacy {
+  margin: 6px 0 0;
+  font-size: 11px;
+  line-height: 1.6;
 }
 #chat-form {
   border-top: 1px solid var(--line);
@@ -846,8 +881,12 @@ summary {
     margin-top: 6px;
   }
   .chat-open #close-chat,
-  .chat-open #send {
+  .chat-open #send,
+  .chat-open .memory-actions button {
     min-height: 44px;
+  }
+  .chat-open #memory-text {
+    font-size: 16px;
   }
   .chat-open #toast {
     top: calc(

@@ -1,5 +1,7 @@
 import { NPCS } from "../lib/world.js";
-export const STORAGE_KEY = "cyber-town:save";
+import { mergeMemories } from "../lib/memory.js";
+export const STORAGE_KEY = "cyber-town:save:v2";
+export const PREVIOUS_STORAGE_KEY = "cyber-town:save";
 export const LEGACY_STORAGE_KEY = "cyber-town:v1";
 export function freshState() {
   return {
@@ -35,11 +37,13 @@ export function validateState(value) {
           role: m.role,
           content: m.content.slice(0, 2000),
           at: m.at,
+          ...(m.localOnly === true ? { localOnly: true } : {}),
         })),
-      memories: (Array.isArray(record.memories) ? record.memories : [])
-        .filter((m) => m && typeof m.text === "string" && validTime(m.at))
-        .slice(-200)
-        .map((m) => ({ text: m.text.slice(0, 2000), at: m.at })),
+      memories: mergeMemories(
+        (Array.isArray(record.memories) ? record.memories : [])
+          .filter((m) => m?.kind !== undefined || validTime(m?.at))
+          .slice(-200),
+      ),
     };
   }
   state.logs = (Array.isArray(value.logs) ? value.logs : [])
@@ -54,7 +58,7 @@ export function validateState(value) {
   return state;
 }
 export function readSave(storage) {
-  const raw = storage.getItem(STORAGE_KEY);
+  const raw = storage.getItem(STORAGE_KEY) ?? storage.getItem(PREVIOUS_STORAGE_KEY);
   if (raw === null) {
     const legacy = storage.getItem(LEGACY_STORAGE_KEY);
     return {
@@ -81,7 +85,10 @@ export function updateSave(storage, locks, update, { replace = false } = {}) {
     const next = update(previous);
     if (next !== previous) {
       storage.setItem(STORAGE_KEY, JSON.stringify(next));
-      if (replace) storage.removeItem(LEGACY_STORAGE_KEY);
+      if (replace) {
+        storage.removeItem(PREVIOUS_STORAGE_KEY);
+        storage.removeItem(LEGACY_STORAGE_KEY);
+      }
     }
     return next;
   });

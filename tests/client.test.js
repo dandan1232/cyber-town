@@ -6,10 +6,11 @@ import {
   readSave,
   updateSave,
   STORAGE_KEY,
+  PREVIOUS_STORAGE_KEY,
   LEGACY_STORAGE_KEY,
 } from "../src/storage.js";
 import { canMove, nearestNPC, OBSTACLES } from "../src/world.js";
-import { NPCS, retrieveMemories } from "../lib/world.js";
+import { NPCS } from "../lib/world.js";
 
 test("new saves and residents have independent histories", () => {
   const a = freshState(),
@@ -37,20 +38,21 @@ test("save import filters null, invalid roles and invalid dates without crashing
       content: "bad",
       at,
     })),
-    { role: "user", content: "<script>test</script>", at: now },
+    { role: "user", content: "<script>test</script>", at: now, localOnly: true },
   ];
   save.residents.engineer.memories = [
     null,
     { text: "bad", at: -1 },
-    { text: "good", at: now },
+    { text: "随便聊了几句", at: now },
+    { text: "我喜欢下雨。", at: now },
   ];
   save.logs = [null, { text: "bad", at: Infinity }, { text: "good", at: now }];
   const imported = validateState(save);
   assert.deepEqual(imported.residents.engineer.history, [
-    { role: "user", content: "<script>test</script>", at: now },
+    { role: "user", content: "<script>test</script>", at: now, localOnly: true },
   ]);
   assert.deepEqual(imported.residents.engineer.memories, [
-    { text: "good", at: now },
+    { kind: "interest", text: "下雨", at: now },
   ]);
   assert.deepEqual(imported.logs, [{ text: "good", at: now }]);
 });
@@ -70,6 +72,12 @@ test("save import bounds size, strings, affinity and position", () => {
     text: `${i}:${"字".repeat(3000)}`,
     at: now,
   }));
+  save.residents.engineer.memories.push(
+    { kind: "name", text: "小雨", at: now },
+    { kind: "interest", text: "写 Python", at: now + 120000 },
+    { kind: "topic", text: "社区预约工具", at: now },
+    { kind: "topic", text: "字".repeat(141), at: now + 1 },
+  );
   save.logs = Array.from({ length: 110 }, () => ({
     text: "字".repeat(2000),
     at: now,
@@ -80,7 +88,8 @@ test("save import bounds size, strings, affinity and position", () => {
   assert.equal(imported.residents.product.affinity, 0);
   assert.deepEqual(imported.player, { x: 40, y: 520 });
   assert.equal(r.history.length, 50);
-  assert.equal(r.memories.length, 200);
+  assert.equal(r.memories.length, 3);
+  assert.equal(r.memories[0].text, "写 Python");
   assert.equal(imported.logs.length, 100);
   assert.equal(r.history[0].content.length, 2000);
   assert.match(r.history[0].content, /^10:/);
@@ -89,7 +98,8 @@ test("save import bounds size, strings, affinity and position", () => {
     npcId: "engineer",
     message: "字".repeat(1000),
     history: r.history.slice(-10),
-    memories: retrieveMemories("字", r.memories),
+    memories: r.memories,
+    memoryVersion: 2,
     affinity: r.affinity,
   };
   assert.ok(
@@ -118,6 +128,11 @@ test("legacy browser progress migrates and later legacy writes cannot replace it
     removeItem: (key) => values.delete(key),
   };
   assert.deepEqual(readSave(storage).state, legacy);
+  values.set(PREVIOUS_STORAGE_KEY, JSON.stringify({
+    generation: "previous",
+    revision: 0,
+    state: legacy,
+  }));
 
   let pending = Promise.resolve();
   const locks = {
@@ -138,6 +153,11 @@ test("legacy browser progress migrates and later legacy writes cannot replace it
     }),
   ]);
   values.set(LEGACY_STORAGE_KEY, JSON.stringify(freshState()));
+  values.set(PREVIOUS_STORAGE_KEY, JSON.stringify({
+    generation: "older",
+    revision: 0,
+    state: freshState(),
+  }));
   const current = readSave(storage);
   assert.equal(current.revision, 2);
   assert.equal(current.state.residents.engineer.affinity, 18);
@@ -151,6 +171,7 @@ test("legacy browser progress migrates and later legacy writes cannot replace it
     { replace: true },
   );
   assert.equal(values.has(LEGACY_STORAGE_KEY), false);
+  assert.equal(values.has(PREVIOUS_STORAGE_KEY), false);
   assert.deepEqual(
     readSave(storage),
     { generation: "reset", revision: 0, state: freshState() },
