@@ -3,8 +3,10 @@ import assert from "node:assert/strict";
 import {
   freshState,
   validateState,
-  loadState,
+  readSave,
+  updateSave,
   STORAGE_KEY,
+  LEGACY_STORAGE_KEY,
 } from "../src/storage.js";
 import { canMove, nearestNPC, OBSTACLES } from "../src/world.js";
 import { NPCS, retrieveMemories } from "../lib/world.js";
@@ -101,19 +103,56 @@ test("invalid save versions and corrupted JSON fail explicitly", () => {
   const incomplete = freshState();
   incomplete.residents.engineer.affinity = NaN;
   assert.throws(() => validateState(incomplete), /不完整/);
-  assert.throws(() => loadState({ getItem: () => "{broken" }), SyntaxError);
-  assert.deepEqual(
-    loadState({
-      getItem: (key) => {
-        assert.equal(key, STORAGE_KEY);
-        return null;
-      },
+  assert.throws(() => readSave({ getItem: () => "{broken" }), SyntaxError);
+  assert.deepEqual(readSave({ getItem: () => null }).state, freshState());
+});
+
+test("legacy browser progress migrates and later legacy writes cannot replace it", async () => {
+  const legacy = freshState();
+  legacy.residents.engineer.affinity = 15;
+  const values = new Map([[LEGACY_STORAGE_KEY, JSON.stringify(legacy)]]);
+  const storage = {
+    getItem: (key) => values.get(key) ?? null,
+    setItem: (key, value) => values.set(key, value),
+    removeItem: (key) => values.delete(key),
+  };
+  assert.deepEqual(readSave(storage).state, legacy);
+
+  let pending = Promise.resolve();
+  const locks = {
+    request(key, action) {
+      assert.equal(key, STORAGE_KEY);
+      pending = pending.then(action);
+      return pending;
+    },
+  };
+  await Promise.all([
+    updateSave(storage, locks, (save) => {
+      save.state.residents.engineer.affinity += 3;
+      return { ...save, revision: save.revision + 1 };
     }),
-    freshState(),
+    updateSave(storage, locks, (save) => {
+      save.state.residents.designer.affinity += 3;
+      return { ...save, revision: save.revision + 1 };
+    }),
+  ]);
+  values.set(LEGACY_STORAGE_KEY, JSON.stringify(freshState()));
+  const current = readSave(storage);
+  assert.equal(current.revision, 2);
+  assert.equal(current.state.residents.engineer.affinity, 18);
+  assert.equal(current.state.residents.designer.affinity, 3);
+  assert.throws(() => updateSave(storage, null, (save) => save));
+
+  await updateSave(
+    storage,
+    locks,
+    () => ({ generation: "reset", revision: 0, state: freshState() }),
+    { replace: true },
   );
+  assert.equal(values.has(LEGACY_STORAGE_KEY), false);
   assert.deepEqual(
-    loadState({ getItem: () => JSON.stringify(freshState()) }),
-    freshState(),
+    readSave(storage),
+    { generation: "reset", revision: 0, state: freshState() },
   );
 });
 

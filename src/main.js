@@ -3,9 +3,11 @@ import { NPCS, relationship, retrieveMemories } from "../lib/world.js";
 import { createWorld, nearestNPC, canMove } from "./world.js";
 import {
   freshState,
-  loadState,
+  readSave,
+  updateSave,
   validateState,
   STORAGE_KEY,
+  LEGACY_STORAGE_KEY,
 } from "./storage.js";
 
 document.querySelector("#app").innerHTML = `
@@ -21,15 +23,19 @@ document.querySelector("#app").innerHTML = `
 <dialog id="settings-dialog"><div class="section-title"><h2>设置与存档</h2><button id="close-settings" class="quiet" aria-label="关闭设置">关闭 ×</button></div><p>对话、好感度与记忆保存在当前浏览器。清除浏览器数据会丢失进度，建议先导出存档。</p><div class="setting-row"><h3>我的小镇存档</h3><button id="export-save">导出存档</button><label class="file-label" for="import-save">导入存档</label><input id="import-save" type="file" accept="application/json,.json"><p id="import-status" aria-live="polite"></p></div><button id="reset" class="danger">重置此浏览器的小镇</button></dialog>`;
 
 const $ = (s) => document.querySelector(s);
-let state;
-let storageWarning = false;
+let currentSave;
+let storageProblem = "";
 try {
-  state = loadState(localStorage);
+  currentSave = readSave(localStorage);
 } catch {
-  state = freshState();
-  storageWarning = true;
+  currentSave = { generation: "unavailable", revision: 0, state: freshState() };
+  storageProblem = "存档无法读取。本页可以继续游玩，进度可手动导出。";
 }
-if (!canMove(state.player.x, state.player.y)) state.player = { x: 420, y: 310 };
+const player = { ...currentSave.state.player };
+if (!canMove(player.x, player.y)) Object.assign(player, freshState().player);
+let state = { ...currentSave.state, player };
+let lastPosition = { ...player };
+let positionTimer;
 let selected = null,
   busy = false,
   paused = false,
@@ -41,20 +47,80 @@ function toast(message) {
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => ($("#toast").hidden = true), 5000);
 }
-function save() {
-  try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-    return true;
-  } catch {
-    toast("浏览器无法保存进度，请导出存档备份。");
-    return false;
+class SaveConflict extends Error {}
+
+function syncSave(next) {
+  const replaced = next.generation !== currentSave.generation;
+  const contentChanged = replaced || next.revision !== currentSave.revision;
+  if (replaced) {
+    clearTimeout(positionTimer);
+    positionTimer = undefined;
+    const position = next.state.player;
+    Object.assign(
+      player,
+      canMove(position.x, position.y) ? position : freshState().player,
+    );
+    lastPosition = { ...player };
+    if (selected && !busy) closeChat();
+  }
+  currentSave = next;
+  state = { ...next.state, player };
+  if (contentChanged) {
+    renderLogs();
+    renderResidents();
+    renderChat();
   }
 }
-function log(message) {
-  state.logs.push({ text: message, at: Date.now() });
-  state.logs = state.logs.slice(-100);
-  renderLogs();
-  return save();
+
+async function writeProgress(change) {
+  let latest = currentSave;
+  if (!storageProblem) {
+    try {
+      const next = await updateSave(localStorage, navigator.locks, (stored) => {
+        latest = stored;
+        return change(stored);
+      });
+      syncSave(next);
+      return true;
+    } catch (error) {
+      if (error instanceof SaveConflict) {
+        syncSave(latest);
+        throw error;
+      }
+      storageProblem = "浏览器无法自动保存进度，请导出存档备份。";
+      toast(storageProblem);
+    }
+  }
+  syncSave(change(latest));
+  return false;
+}
+
+function savePosition() {
+  clearTimeout(positionTimer);
+  positionTimer = undefined;
+  if (
+    storageProblem ||
+    (player.x === lastPosition.x && player.y === lastPosition.y)
+  )
+    return;
+  const position = { ...player };
+  const generation = currentSave.generation;
+  lastPosition = position;
+  void writeProgress((latest) =>
+    latest.generation === generation
+      ? { ...latest, state: { ...latest.state, player: position } }
+      : latest,
+  );
+}
+
+function queuePositionSave() {
+  if (
+    !positionTimer &&
+    !storageProblem &&
+    (player.x !== lastPosition.x || player.y !== lastPosition.y)
+  ) {
+    positionTimer = setTimeout(savePosition, 500);
+  }
 }
 function renderLogs() {
   $("#logs").replaceChildren();
@@ -124,7 +190,7 @@ function renderChat() {
   if (!r.memories.length)
     $("#memories").textContent = "还没有共同记忆。聊聊你的名字或兴趣吧。";
 }
-const world = createWorld($("#world"), NPCS, state.player, openChat, () => {});
+const world = createWorld($("#world"), NPCS, player, openChat, queuePositionSave);
 function updateMovement() {
   world.setEnabled(!paused && !selected && !$("#settings-dialog").open);
 }
@@ -241,6 +307,8 @@ $("#chat-form").onsubmit = async (e) => {
   if (!message) return;
   const npc = selected,
     r = state.residents[npc.id];
+  const generation = currentSave.generation;
+  const residentBeforeSend = JSON.stringify(r);
   busy = true;
   $("#send").disabled = true;
   $("#message").disabled = true;
@@ -256,22 +324,39 @@ $("#chat-form").onsubmit = async (e) => {
     if (typeof result.reply !== "string" || !Number.isFinite(result.affinity))
       throw new Error("回复格式有误，请重试。");
     const now = Date.now();
-    r.history.push(
-      { role: "user", content: message, at: now },
-      { role: "assistant", content: result.reply, at: now },
-    );
-    r.history = r.history.slice(-50);
-    if (result.memory?.text) {
-      r.memories.push(result.memory);
-      r.memories = r.memories.slice(-200);
-    }
-    r.affinity = result.affinity;
+    const persisted = await writeProgress((latest) => {
+      if (latest.generation !== generation)
+        throw new SaveConflict("存档已被替换，本次回复没有加入新存档。");
+      const resident = latest.state.residents[npc.id];
+      if (JSON.stringify(resident) !== residentBeforeSend)
+        throw new SaveConflict("这个角色的对话在其他页面更新了，请重新发送。");
+      const nextResident = {
+        affinity: result.affinity,
+        history: [
+          ...resident.history,
+          { role: "user", content: message, at: now },
+          { role: "assistant", content: result.reply, at: now },
+        ].slice(-50),
+        memories: result.memory?.text
+          ? [...resident.memories, result.memory].slice(-200)
+          : resident.memories,
+      };
+      return {
+        generation,
+        revision: latest.revision + 1,
+        state: {
+          ...latest.state,
+          player: { ...player },
+          residents: { ...latest.state.residents, [npc.id]: nextResident },
+          logs: [
+            ...latest.state.logs,
+            { text: `你和${npc.name}聊了聊 · 好感度 ${result.delta >= 0 ? "+" : ""}${result.delta}（${result.reason}）`, at: now },
+          ].slice(-100),
+        },
+      };
+    });
+    lastPosition = { ...player };
     $("#message").value = "";
-    const persisted = log(
-      `你和${npc.name}聊了聊 · 好感度 ${result.delta >= 0 ? "+" : ""}${result.delta}（${result.reason}）`,
-    );
-    renderChat();
-    renderResidents();
     $("#send-status").textContent =
       !persisted
         ? "回复成功，但进度未保存，请导出存档"
@@ -321,6 +406,15 @@ function download(name, value) {
 $("#export-save").onclick = () => download("cyber-town-save.json", state);
 $("#export-log").onclick = () =>
   download("cyber-town-journal.json", state.logs);
+async function replaceProgress(state) {
+  await updateSave(
+    localStorage,
+    navigator.locks,
+    () => ({ generation: crypto.randomUUID(), revision: 0, state }),
+    { replace: true },
+  );
+  location.reload();
+}
 $("#import-save").onchange = async (e) => {
   const file = e.target.files[0];
   if (!file) return;
@@ -328,29 +422,24 @@ $("#import-save").onchange = async (e) => {
     if (file.size > 2000000) throw new Error("存档超过2MB，无法导入。");
     const imported = validateState(JSON.parse(await file.text()));
     if (!confirm("导入会替换当前浏览器的进度，确定继续吗？")) return;
-    const previous = state;
-    state = imported;
-    if (!save()) {
-      state = previous;
+    try {
+      await replaceProgress(imported);
+    } catch {
       throw new Error("浏览器未能保存导入内容，原有进度已保留。");
     }
-    location.reload();
   } catch (error) {
     $("#import-status").textContent = `导入失败：${error.message}`;
   } finally {
     e.target.value = "";
   }
 };
-$("#reset").onclick = () => {
+$("#reset").onclick = async () => {
   if (confirm("确定清除本浏览器的所有对话、记忆和好感度吗？建议先导出存档。")) {
-    const previous = state;
-    state = freshState();
-    if (!save()) {
-      state = previous;
+    try {
+      await replaceProgress(freshState());
+    } catch {
       toast("重置未成功：浏览器无法写入存档，原有进度已保留。");
-      return;
     }
-    location.reload();
   }
 };
 setInterval(() => {
@@ -366,13 +455,37 @@ setInterval(() => {
     minute: "2-digit",
   });
 }, 300);
-setInterval(save, 5000);
 setInterval(() => {
   if (!document.hidden && mode !== "offline") refreshAmbient();
 }, 300000);
-addEventListener("pagehide", save);
+addEventListener("storage", (event) => {
+  if (storageProblem || (event.key !== STORAGE_KEY && event.key !== null)) return;
+  try {
+    syncSave(readSave(localStorage));
+  } catch {
+    toast("其他页面的存档无法读取。当前进度可以导出备份。");
+  }
+});
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) savePosition();
+});
+addEventListener("pagehide", savePosition);
 renderResidents();
 renderLogs();
 connect();
-if (storageWarning)
-  toast("已有存档无法读取，已使用新进度。请检查浏览器存储权限。");
+if (!navigator.locks && !storageProblem)
+  storageProblem = "当前浏览器无法自动保存进度，请手动导出存档。";
+if (storageProblem) {
+  toast(storageProblem);
+} else if (currentSave.generation === "legacy") {
+  try {
+    if (
+      localStorage.getItem(STORAGE_KEY) === null &&
+      localStorage.getItem(LEGACY_STORAGE_KEY) !== null
+    ) {
+      void writeProgress((latest) => ({ ...latest }));
+    }
+  } catch {
+    toast("旧存档无法迁移，请导出存档备份。");
+  }
+}

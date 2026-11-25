@@ -1,5 +1,6 @@
 import { NPCS } from "../lib/world.js";
-export const STORAGE_KEY = "cyber-town:v1";
+export const STORAGE_KEY = "cyber-town:save";
+export const LEGACY_STORAGE_KEY = "cyber-town:v1";
 export function freshState() {
   return {
     version: 1,
@@ -52,7 +53,36 @@ export function validateState(value) {
     };
   return state;
 }
-export function loadState(storage) {
+export function readSave(storage) {
   const raw = storage.getItem(STORAGE_KEY);
-  return raw ? validateState(JSON.parse(raw)) : freshState();
+  if (raw === null) {
+    const legacy = storage.getItem(LEGACY_STORAGE_KEY);
+    return {
+      generation: "legacy",
+      revision: 0,
+      state: legacy === null ? freshState() : validateState(JSON.parse(legacy)),
+    };
+  }
+  const save = JSON.parse(raw);
+  if (
+    typeof save?.generation !== "string" ||
+    !Number.isSafeInteger(save.revision) ||
+    save.revision < 0
+  ) {
+    throw new Error("存档信息不完整");
+  }
+  return { ...save, state: validateState(save.state) };
+}
+
+export function updateSave(storage, locks, update, { replace = false } = {}) {
+  if (!locks) throw new Error("浏览器不支持安全保存");
+  return locks.request(STORAGE_KEY, () => {
+    const previous = replace ? null : readSave(storage);
+    const next = update(previous);
+    if (next !== previous) {
+      storage.setItem(STORAGE_KEY, JSON.stringify(next));
+      if (replace) storage.removeItem(LEGACY_STORAGE_KEY);
+    }
+    return next;
+  });
 }
