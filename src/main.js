@@ -1,5 +1,5 @@
 import "./style.css";
-import { NPCS, relationship } from "../lib/world.js";
+import { BROWSER_SAVE_VERSION, NPCS, relationship } from "../lib/world.js";
 import {
   identifyMemories,
   memoryLabels,
@@ -9,19 +9,41 @@ import {
 } from "../lib/memory.js";
 import { createWorld, nearestNPC, canMove } from "./world.js";
 import {
+  dailyDay,
+  dailyStory,
+  normalizeDailyChoices,
+  resolveDailyChoice,
+} from "./daily.js";
+import {
   freshState,
   readSave,
   updateSave,
   validateState,
+  needsSaveMigration,
   STORAGE_KEY,
-  PREVIOUS_STORAGE_KEY,
-  LEGACY_STORAGE_KEY,
 } from "./storage.js";
 
 document.querySelector("#app").innerHTML = `
 <header class="topbar"><a class="brand" href="/" aria-label="赛博小镇首页"><span class="brand-mark">▥</span><span>赛博小镇<small>CYBER TOWN</small></span></a><div class="top-actions"><span id="mode" class="mode">正在连接…</span><button id="settings" class="quiet">设置与存档</button></div></header>
 <main><section class="game-column"><div class="scene-heading"><div><span class="eyebrow">一个有记忆的小世界</span><h1>今天，和谁聊聊？</h1><p>走近一点，故事就开始了。</p></div><div class="room-label"><span class="live-dot"></span>共享办公室<small>ROOM 01 · 三位伙伴在这里</small></div></div>
-<div class="game-frame"><div class="game-chrome"><span>小镇日常</span><span id="clock">09:00 AM</span><button id="pause" class="quiet" aria-pressed="false">暂停移动</button></div><div class="scene-action"><span id="proximity">探索办公室，走近一位伙伴</span><button id="interact" disabled><span>开始交谈</span> <kbd>E</kbd></button></div><canvas id="world" width="840" height="560" tabindex="0" aria-label="办公室游戏场景。使用WASD或方向键移动，靠近角色按E交谈。也可使用下方方向按钮。"></canvas></div>
+<div class="game-frame">
+  <div class="game-chrome"><span>小镇日常</span><span id="clock">09:00 AM</span><button id="pause" class="quiet" aria-pressed="false">暂停移动</button></div>
+  <div class="scene-action"><span id="proximity">探索办公室，走近一位伙伴</span><button id="interact" disabled><span>开始交谈</span> <kbd>E</kbd></button></div>
+  <details class="daily-board" id="daily-board">
+    <summary><span class="daily-label">今日小事</span><strong id="daily-title"></strong><span id="daily-status"></span></summary>
+    <div class="daily-body">
+      <p id="daily-follow-up" class="daily-follow-up" hidden></p>
+      <p id="daily-setup"></p>
+      <ul id="daily-opinions" class="daily-opinions"></ul>
+      <div id="daily-choices" class="daily-choices" role="group" aria-label="你来决定"></div>
+      <div id="daily-result" class="daily-result" tabindex="-1" hidden>
+        <strong id="daily-result-label"></strong>
+        <p id="daily-result-text"></p>
+      </div>
+    </div>
+  </details>
+  <canvas id="world" width="840" height="560" tabindex="0" aria-label="办公室游戏场景。使用WASD或方向键移动，靠近角色按E交谈。也可使用下方方向按钮。"></canvas>
+</div>
 <div class="under-scene"><p><kbd>W A S D</kbd> / <kbd>↑ ↓ ← →</kbd> 移动 <span>·</span> <kbd>E</kbd> 交谈 <span>·</span> <kbd>Esc</kbd> 结束对话</p><span>进度保存在此浏览器</span></div>
 <div class="touch-pad" aria-label="移动控制"><button data-move="ArrowUp" aria-label="向上移动">↑</button><div><button data-move="ArrowLeft" aria-label="向左移动">←</button><button data-move="ArrowDown" aria-label="向下移动">↓</button><button data-move="ArrowRight" aria-label="向右移动">→</button></div></div>
 <section class="journal"><div class="section-title"><h2>小镇动态</h2><button id="export-log" class="quiet">导出记录</button></div><div id="logs" role="log" aria-live="polite"></div></section></section>
@@ -50,7 +72,7 @@ document.querySelector("#app").innerHTML = `
   </form>
 </section>
 </aside></main><footer><span>CYBER TOWN <span class="muted">/</span> 每一次交谈，都留下点什么。</span><span>慢一点，认识一个新朋友。</span></footer><div id="toast" role="status" hidden></div>
-<dialog id="settings-dialog"><div class="section-title"><h2>设置与存档</h2><button id="close-settings" class="quiet" aria-label="关闭设置">关闭 ×</button></div><p>对话、好感度与记忆保存在当前浏览器。清除浏览器数据会丢失进度，建议先导出存档。</p><div class="setting-row"><h3>我的小镇存档</h3><button id="export-save">导出存档</button><label class="file-label" for="import-save">导入存档</label><input id="import-save" type="file" accept="application/json,.json"><p id="import-status" aria-live="polite"></p></div><button id="reset" class="danger">重置此浏览器的小镇</button></dialog>`;
+<dialog id="settings-dialog"><div class="section-title"><h2>设置与存档</h2><button id="close-settings" class="quiet" aria-label="关闭设置">关闭 ×</button></div><p>对话、好感度、记忆和小事记录保存在当前浏览器。清除浏览器数据会丢失进度，建议先导出存档。</p><div class="setting-row"><h3>我的小镇存档</h3><button id="export-save">导出存档</button><label class="file-label" for="import-save">导入存档</label><input id="import-save" type="file" accept="application/json,.json"><p id="import-status" aria-live="polite"></p></div><button id="reset" class="danger">重置此浏览器的小镇</button></dialog>`;
 
 const $ = (s) => document.querySelector(s);
 const mobileChat = matchMedia("(max-width: 740px)");
@@ -83,6 +105,8 @@ const greetedResidents = new Map();
 let greetFromMemory = false;
 let editingMemory = null;
 let savingMemory = false;
+let boardDay;
+let choosingDaily = false;
 let toastTimer;
 function toast(message) {
   $("#toast").textContent = message;
@@ -95,6 +119,8 @@ class SaveConflict extends Error {}
 function syncSave(next) {
   const replaced = next.generation !== currentSave.generation;
   const contentChanged = replaced || next.revision !== currentSave.revision;
+  const dailyChanged =
+    JSON.stringify(next.state.dailyChoices) !== JSON.stringify(state.dailyChoices);
   if (replaced) {
     clearTimeout(positionTimer);
     positionTimer = undefined;
@@ -113,6 +139,8 @@ function syncSave(next) {
     renderResidents();
     renderChat();
   }
+  if (dailyChanged && !contentChanged) renderLogs();
+  if (dailyChanged) renderDailyBoard();
 }
 
 async function writeProgress(change) {
@@ -165,6 +193,90 @@ function queuePositionSave() {
     positionTimer = setTimeout(savePosition, 500);
   }
 }
+
+function renderDailyBoard(day = dailyDay()) {
+  boardDay = day;
+  const today = resolveDailyChoice(state.dailyChoices.find((entry) => entry.day === day));
+  const previous = resolveDailyChoice(state.dailyChoices.findLast((entry) => entry.day < day));
+  const story = today?.story ?? dailyStory(day);
+  const choices = $("#daily-choices");
+  const wasChoosing = choices.contains(document.activeElement);
+
+  $("#daily-title").textContent = story.title;
+  $("#daily-status").textContent = today ? "已参与" : "";
+  $("#daily-setup").textContent = story.setup;
+  const followUp = $("#daily-follow-up");
+  followUp.hidden = !previous;
+  if (previous) followUp.textContent = `上次的回音 · ${previous.choice.followUp}`;
+
+  $("#daily-opinions").replaceChildren(...story.opinions.map(({ npcId, text }) => {
+    const item = document.createElement("li");
+    const name = document.createElement("strong");
+    name.textContent = NPCS.find((npc) => npc.id === npcId).name;
+    item.append(name, document.createTextNode(text));
+    return item;
+  }));
+
+  choices.replaceChildren();
+  choices.hidden = Boolean(today);
+  if (!today) {
+    for (const choice of story.choices) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.textContent = choice.label;
+      button.disabled = choosingDaily;
+      button.onclick = () => chooseDaily(day, story, choice);
+      choices.append(button);
+    }
+  }
+  const result = $("#daily-result");
+  result.hidden = !today;
+  if (today) {
+    $("#daily-result-label").textContent = `你选了「${today.choice.label}」`;
+    $("#daily-result-text").textContent = today.choice.result;
+    if (wasChoosing) result.focus();
+  }
+}
+
+async function chooseDaily(day, story, choice) {
+  if (choosingDaily) return;
+  choosingDaily = true;
+  const generation = currentSave.generation;
+  let recordedElsewhere = false;
+  try {
+    const persisted = await writeProgress((latest) => {
+      if (latest.generation !== generation)
+        throw new SaveConflict("存档已更新，请重新查看今日小事。");
+      if (day !== dailyDay())
+        throw new SaveConflict("新的一天开始了，今天有另一件小事。");
+      recordedElsewhere = latest.state.dailyChoices.some((entry) => entry.day === day);
+      if (recordedElsewhere) return latest;
+      return {
+        ...latest,
+        revision: latest.revision + 1,
+        state: {
+          ...latest.state,
+          dailyChoices: normalizeDailyChoices([
+            ...latest.state.dailyChoices,
+            { day, storyId: story.id, choiceId: choice.id },
+          ]),
+          logs: [
+            ...latest.state.logs,
+            { text: `小事有了结果 · ${story.title} · ${choice.label}`, at: Date.now() },
+          ].slice(-100),
+        },
+      };
+    });
+    if (recordedElsewhere) toast("今天的选择已经记下了。");
+    else if (!persisted) toast("这次选择留在当前页面，可通过导出保存。");
+  } catch (error) {
+    toast(error.message);
+  } finally {
+    choosingDaily = false;
+    renderDailyBoard();
+  }
+}
+
 function renderLogs() {
   $("#logs").replaceChildren();
   for (const l of state.logs.slice(-4).reverse()) {
@@ -522,6 +634,7 @@ $("#chat-form").onsubmit = async (e) => {
         : r.history.filter((entry) => !entry.localOnly).slice(-10),
       memories: r.memories.filter((item) => !correctedKinds.has(item.kind)),
       memoryVersion: 2,
+      saveVersion: BROWSER_SAVE_VERSION,
       affinity: r.affinity,
     });
     if (
@@ -648,7 +761,7 @@ $("#import-save").onchange = async (e) => {
   }
 };
 $("#reset").onclick = async () => {
-  if (confirm("确定清除本浏览器的所有对话、记忆和好感度吗？建议先导出存档。")) {
+  if (confirm("确定清除本浏览器的对话、记忆、好感度和小事记录吗？建议先导出存档。")) {
     try {
       await replaceProgress(freshState());
     } catch {
@@ -667,10 +780,13 @@ function updateSceneStatus() {
       : "探索办公室，走近一位伙伴";
   $("#interact").disabled = !!selected || !n;
   $("#interact span").textContent = n ? `和${n.name}聊聊` : "开始交谈";
-  $("#clock").textContent = new Date().toLocaleTimeString("zh-CN", {
+  const now = new Date();
+  $("#clock").textContent = now.toLocaleTimeString("zh-CN", {
     hour: "2-digit",
     minute: "2-digit",
   });
+  const day = dailyDay(now);
+  if (day !== boardDay) renderDailyBoard(day);
 }
 updateSceneStatus();
 setInterval(updateSceneStatus, 300);
@@ -698,11 +814,7 @@ if (storageProblem) {
   toast(storageProblem);
 } else {
   try {
-    if (
-      localStorage.getItem(STORAGE_KEY) === null &&
-      (localStorage.getItem(PREVIOUS_STORAGE_KEY) !== null ||
-        localStorage.getItem(LEGACY_STORAGE_KEY) !== null)
-    ) {
+    if (needsSaveMigration(localStorage)) {
       void writeProgress((latest) => ({ ...latest }));
     }
   } catch {

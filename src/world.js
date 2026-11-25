@@ -188,6 +188,7 @@ export function createWorld(canvas, npcs, player, interact, onMove) {
       e.ctrlKey ||
       e.metaKey ||
       active?.isContentEditable ||
+      active?.closest(".daily-board") ||
       ["INPUT", "TEXTAREA", "SELECT"].includes(active?.tagName)
     )
       return;

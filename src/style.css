@@ -210,6 +210,110 @@ kbd {
   margin-left: 6px;
   border-color: #7f7358;
 }
+.daily-board {
+  margin-bottom: 7px;
+  border: 1px solid #867f5f;
+  background: #e8dfbe;
+  color: #293b31;
+}
+.daily-board summary {
+  display: flex;
+  align-items: center;
+  min-height: 42px;
+  gap: 10px;
+  padding: 6px 12px;
+  list-style: none;
+  font-size: 13px;
+}
+.daily-board summary::-webkit-details-marker {
+  display: none;
+}
+.daily-board summary::after {
+  content: "";
+  flex: none;
+  width: 7px;
+  height: 7px;
+  margin: -3px 3px 0;
+  border: solid #475742;
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+}
+.daily-board[open] summary::after {
+  transform: rotate(225deg);
+  margin-top: 3px;
+}
+.daily-board summary strong {
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+.daily-label {
+  flex: none;
+  padding-right: 10px;
+  border-right: 1px solid #aba382;
+  color: #4a5b43;
+  font-weight: 600;
+}
+#daily-status {
+  flex: none;
+  font-size: 11px;
+  color: #4a5b43;
+}
+#daily-status:empty {
+  display: none;
+}
+.daily-body {
+  padding: 12px 14px 14px;
+  border-top: 1px solid #b3a98b;
+  font-size: 13px;
+}
+.daily-body p {
+  margin: 0;
+}
+.daily-body .daily-follow-up {
+  margin-bottom: 10px;
+  color: #42543d;
+}
+.daily-opinions {
+  display: grid;
+  gap: 6px;
+  padding: 0;
+  margin: 10px 0 14px;
+  list-style: none;
+}
+.daily-opinions li {
+  display: grid;
+  grid-template-columns: 2.4em minmax(0, 1fr);
+  gap: 8px;
+  line-height: 1.65;
+}
+.daily-choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.daily-choices button {
+  flex: 1 1 180px;
+  min-height: 44px;
+  padding: 8px 12px;
+  border: 1px solid #78846a;
+  background: #d7d3af;
+  text-align: left;
+  font-size: 13px;
+}
+.daily-choices button:hover {
+  background: #c7c9a3;
+}
+.daily-board :focus-visible {
+  outline-color: #465d49;
+  outline-offset: 2px;
+}
+.daily-result {
+  border-top: 1px solid #b3a98b;
+  padding-top: 10px;
+}
+.daily-result p {
+  margin-top: 4px;
+}
 .under-scene {
   display: flex;
   justify-content: space-between;
@@ -898,7 +1002,8 @@ summary {
   }
 }
 @media (max-width: 740px), (pointer: coarse) {
-  .scene-action button {
+  .scene-action button,
+  .daily-board summary {
     min-height: 44px;
   }
 }

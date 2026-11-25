@@ -1,5 +1,6 @@
 import {
   activeHistory,
+  BROWSER_SAVE_VERSION,
   demoReply,
   sentiment,
   relationship,
@@ -26,7 +27,10 @@ export default async function handler(req, res) {
     authorize(req);
     const body = parseBody(req);
     const currentMode = mode();
-    if (currentMode === "ai" && body.memoryVersion !== 2)
+    if (
+      currentMode === "ai" &&
+      (body.memoryVersion !== 2 || body.saveVersion !== BROWSER_SAVE_VERSION)
+    )
       throw new ApiError(409, "赛博小镇已更新，请刷新页面后再交谈。");
     const { npc, message, history, memories, affinity, structuredMemories } =
       validateChat(body);

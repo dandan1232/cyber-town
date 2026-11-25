@@ -4,7 +4,12 @@ import chat from "../api/chat.js";
 import status from "../api/status.js";
 import ambient from "../api/ambient.js";
 import { mergeMemories, returnGreeting } from "../lib/memory.js";
-import { relationship, recentHistory, retrieveMemories } from "../lib/world.js";
+import {
+  BROWSER_SAVE_VERSION,
+  relationship,
+  recentHistory,
+  retrieveMemories,
+} from "../lib/world.js";
 
 async function request(handler, body, options = {}) {
   const res = {
@@ -244,7 +249,11 @@ test("optional access key is checked and never exposed by status", async () => {
 test("AI context, bounded sentiment, invalid responses, upstream failures and timeout", async () => {
   process.env.LLM_API_KEY = "secret-test-key";
   const originalFetch = globalThis.fetch;
-  const currentInput = { ...input(), memoryVersion: 2 };
+  const currentInput = {
+    ...input(),
+    memoryVersion: 2,
+    saveVersion: BROWSER_SAVE_VERSION,
+  };
   try {
     let seen;
     globalThis.fetch = async (url, init) => {
@@ -273,6 +282,8 @@ test("AI context, bounded sentiment, invalid responses, upstream failures and ti
     });
     assert.equal(stale.statusCode, 409);
     assert.match(stale.body.error, /刷新页面/);
+    const previousSave = await request(chat, { ...currentInput, saveVersion: 2 });
+    assert.equal(previousSave.statusCode, 409);
     assert.equal(seen, undefined);
     const result = await request(chat, {
       ...currentInput,
@@ -285,8 +296,7 @@ test("AI context, bounded sentiment, invalid responses, upstream failures and ti
     assert.equal(seen.messages.at(-1).role, "user");
     assert.deepEqual(result.body.memoryUpdates, []);
     const selected = await request(chat, {
-      ...input(),
-      memoryVersion: 2,
+      ...currentInput,
       message: "我的项目同事电话是12345678901。",
       memories: [{ kind: "name", text: "小鱼", at: Date.now() + 5 * 60000 }],
       history: [{ role: "assistant", content: "上条消息", at: Date.now() + 5 * 60000 }],
@@ -296,8 +306,7 @@ test("AI context, bounded sentiment, invalid responses, upstream failures and ti
     assert.match(seen.messages[1].content, /称呼.*小鱼/);
     assert.equal(seen.messages[2].content, "上条消息");
     const topic = await request(chat, {
-      ...input(),
-      memoryVersion: 2,
+      ...currentInput,
       message: "我正在搭建团队的社区看板。",
     });
     assert.deepEqual(topic.body.memoryUpdates.map(({ kind, text }) => [kind, text]), [

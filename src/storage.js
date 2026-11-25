@@ -1,7 +1,8 @@
-import { NPCS } from "../lib/world.js";
+import { BROWSER_SAVE_VERSION, NPCS } from "../lib/world.js";
 import { mergeMemories } from "../lib/memory.js";
-export const STORAGE_KEY = "cyber-town:save:v2";
-export const PREVIOUS_STORAGE_KEY = "cyber-town:save";
+import { normalizeDailyChoices } from "./daily.js";
+export const STORAGE_KEY = `cyber-town:save:v${BROWSER_SAVE_VERSION}`;
+export const PREVIOUS_STORAGE_KEYS = ["cyber-town:save:v2", "cyber-town:save"];
 export const LEGACY_STORAGE_KEY = "cyber-town:v1";
 export function freshState() {
   return {
@@ -10,6 +11,7 @@ export function freshState() {
     residents: Object.fromEntries(
       NPCS.map((n) => [n.id, { affinity: 0, history: [], memories: [] }]),
     ),
+    dailyChoices: [],
     logs: [],
   };
 }
@@ -46,6 +48,7 @@ export function validateState(value) {
       ),
     };
   }
+  state.dailyChoices = normalizeDailyChoices(value.dailyChoices);
   state.logs = (Array.isArray(value.logs) ? value.logs : [])
     .filter((l) => l && typeof l.text === "string" && validTime(l.at))
     .slice(-100)
@@ -57,8 +60,23 @@ export function validateState(value) {
     };
   return state;
 }
+function priorSnapshot(storage) {
+  for (const key of PREVIOUS_STORAGE_KEYS) {
+    const raw = storage.getItem(key);
+    if (raw !== null) return raw;
+  }
+  return null;
+}
+
+export function needsSaveMigration(storage) {
+  return (
+    storage.getItem(STORAGE_KEY) === null &&
+    (priorSnapshot(storage) !== null || storage.getItem(LEGACY_STORAGE_KEY) !== null)
+  );
+}
+
 export function readSave(storage) {
-  const raw = storage.getItem(STORAGE_KEY) ?? storage.getItem(PREVIOUS_STORAGE_KEY);
+  const raw = storage.getItem(STORAGE_KEY) ?? priorSnapshot(storage);
   if (raw === null) {
     const legacy = storage.getItem(LEGACY_STORAGE_KEY);
     return {
@@ -80,15 +98,25 @@ export function readSave(storage) {
 
 export function updateSave(storage, locks, update, { replace = false } = {}) {
   if (!locks) throw new Error("浏览器不支持安全保存");
-  return locks.request(STORAGE_KEY, () => {
+  return locks.request(STORAGE_KEY, async () => {
     const previous = replace ? null : readSave(storage);
     const next = update(previous);
     if (next !== previous) {
       storage.setItem(STORAGE_KEY, JSON.stringify(next));
       if (replace) {
-        storage.removeItem(PREVIOUS_STORAGE_KEY);
+        for (const key of PREVIOUS_STORAGE_KEYS) storage.removeItem(key);
         storage.removeItem(LEGACY_STORAGE_KEY);
       }
+      // Give storage notifications a chance to reach other tabs before handing off the lock.
+      await new Promise((resolve) => {
+        const { port1, port2 } = new MessageChannel();
+        port1.onmessage = () => {
+          port1.close();
+          port2.close();
+          resolve();
+        };
+        port2.postMessage(null);
+      });
     }
     return next;
   });

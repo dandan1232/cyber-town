@@ -5,10 +5,12 @@ import {
   validateState,
   readSave,
   updateSave,
+  needsSaveMigration,
   STORAGE_KEY,
-  PREVIOUS_STORAGE_KEY,
+  PREVIOUS_STORAGE_KEYS,
   LEGACY_STORAGE_KEY,
 } from "../src/storage.js";
+import { dailyDay, dailyStory } from "../src/daily.js";
 import { canMove, nearestNPC, OBSTACLES } from "../src/world.js";
 import { NPCS } from "../lib/world.js";
 
@@ -128,7 +130,14 @@ test("legacy browser progress migrates and later legacy writes cannot replace it
     removeItem: (key) => values.delete(key),
   };
   assert.deepEqual(readSave(storage).state, legacy);
-  values.set(PREVIOUS_STORAGE_KEY, JSON.stringify({
+  assert.equal(needsSaveMigration(storage), true);
+  const [recentKey, olderKey] = PREVIOUS_STORAGE_KEYS;
+  values.set(olderKey, JSON.stringify({
+    generation: "older",
+    revision: 0,
+    state: freshState(),
+  }));
+  values.set(recentKey, JSON.stringify({
     generation: "previous",
     revision: 0,
     state: legacy,
@@ -152,8 +161,9 @@ test("legacy browser progress migrates and later legacy writes cannot replace it
       return { ...save, revision: save.revision + 1 };
     }),
   ]);
+  assert.equal(needsSaveMigration(storage), false);
   values.set(LEGACY_STORAGE_KEY, JSON.stringify(freshState()));
-  values.set(PREVIOUS_STORAGE_KEY, JSON.stringify({
+  values.set(recentKey, JSON.stringify({
     generation: "older",
     revision: 0,
     state: freshState(),
@@ -171,10 +181,43 @@ test("legacy browser progress migrates and later legacy writes cannot replace it
     { replace: true },
   );
   assert.equal(values.has(LEGACY_STORAGE_KEY), false);
-  assert.equal(values.has(PREVIOUS_STORAGE_KEY), false);
+  for (const key of PREVIOUS_STORAGE_KEYS) assert.equal(values.has(key), false);
   assert.deepEqual(
     readSave(storage),
     { generation: "reset", revision: 0, state: freshState() },
+  );
+});
+
+test("daily choices use the local date and retain the first valid choice for the latest two days", () => {
+  const exampleDay = dailyDay(new Date(2026, 10, 25, 0, 1));
+  assert.equal(dailyDay(new Date(2026, 10, 25, 23, 59)), exampleDay);
+  assert.equal(dailyDay(new Date(2026, 10, 26)), exampleDay + 1);
+  const day = dailyDay();
+  assert.notEqual(dailyStory(day).id, dailyStory(day + 1).id);
+  const entry = (date, index = 0) => {
+    const story = dailyStory(date);
+    assert.deepEqual(
+      story.opinions.map((opinion) => opinion.npcId),
+      NPCS.map((npc) => npc.id),
+    );
+    assert.equal(story.choices.length, 2);
+    return { day: date, storyId: story.id, choiceId: story.choices[index].id };
+  };
+  const today = entry(day);
+  const yesterday = entry(day - 1);
+  const save = freshState();
+  save.dailyChoices = [
+    today,
+    entry(day, 1),
+    entry(day - 2),
+    null,
+    yesterday,
+    entry(day + 30),
+    { ...today, day: day + 1, choiceId: "unknown" },
+  ];
+  assert.deepEqual(
+    validateState(JSON.parse(JSON.stringify(save))).dailyChoices,
+    [yesterday, today],
   );
 });
 
