@@ -750,7 +750,8 @@ dialog.consult-dialog {
   min-height: 44px;
 }
 #consult-status,
-#consult-copy-status {
+#consult-copy-status,
+#consult-saved-status {
   margin: 6px 0 0;
   color: #d9daba;
   font-size: 13px;
@@ -758,6 +759,50 @@ dialog.consult-dialog {
 #consult-status:empty,
 #consult-copy-status:empty {
   display: none;
+}
+#consult-saved-status:empty {
+  margin: 0;
+}
+.consult-saved {
+  margin-top: 14px;
+  border-top: 1px solid var(--line);
+}
+.consult-saved summary {
+  min-height: 44px;
+  padding-block: 11px;
+  cursor: pointer;
+  font-size: 14px;
+  font-weight: 600;
+}
+#consult-saved-empty,
+.consult-saved-list {
+  margin: 0 0 4px;
+}
+.consult-saved-list {
+  max-height: 12rem;
+  padding: 0 2px 2px;
+  overflow-y: auto;
+  list-style: none;
+}
+.consult-saved-list li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+}
+.consult-saved-list li + li {
+  margin-top: 6px;
+}
+.consult-saved-list button {
+  min-height: 44px;
+  overflow: hidden;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.consult-saved-list span {
+  color: #d9daba;
+  font-size: 12px;
 }
 .consult-note {
   margin-top: 16px;
@@ -798,11 +843,15 @@ dialog.consult-dialog {
 .consult-next strong {
   margin-right: 0.65em;
 }
-.consult-copy-actions {
-  margin-top: 10px;
+#consult-step-status {
+  margin: 6px 0 0;
+  color: #4a5b43;
+  font-size: 13px;
+  font-weight: 600;
 }
-#consult-copy {
-  margin-left: auto;
+.consult-note-actions {
+  margin-top: 10px;
+  justify-content: flex-start;
 }
 .consult-note :focus-visible {
   outline-color: #465d49;

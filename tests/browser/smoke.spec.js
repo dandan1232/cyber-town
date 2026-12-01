@@ -6,6 +6,7 @@ import ambient from "../../api/ambient.js";
 import chat from "../../api/chat.js";
 import consult from "../../api/consult.js";
 import status from "../../api/status.js";
+import { CONSULT_NOTES_KEY } from "../../src/consult-notes.js";
 import { dailyDay, dailyStory } from "../../src/daily.js";
 import { freshState, STORAGE_KEY } from "../../src/storage.js";
 
@@ -296,4 +297,71 @@ test("unlocks protected browser features and prompts again after reload", async 
   await page.reload();
   await expect(entry).toBeVisible();
   expect(protectedRequests).toHaveLength(requestCount);
+});
+
+test("saves a consultation note explicitly and keeps its completion state after reload", async ({ context, page }) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await page.setViewportSize({ width: 390, height: 844 });
+  let consultRequests = 0;
+  page.on("request", (request) => {
+    if (new URL(request.url()).pathname === "/api/consult") consultRequests++;
+  });
+  await page.goto(url);
+
+  const open = page.getByRole("button", { name: "三人会诊", exact: true });
+  const list = page.locator("#consult-saved-list");
+  const savedSummary = page.locator("#consult-saved-summary");
+  const question = "预约表的入口应该放在哪里？";
+  const savedQuestion = list.getByRole("button", { name: question, exact: true });
+  const stepStatus = page.locator("#consult-step-status");
+  const stored = (key) => page.evaluate((name) => localStorage.getItem(name), key);
+  const mainSaveBefore = await stored(STORAGE_KEY);
+
+  await open.click();
+  await page.getByLabel("你卡在哪一步？").fill(question);
+  await page.getByRole("button", { name: "请大家给建议" }).click();
+  await expect(page.getByRole("heading", { name: "行动便签" })).toBeVisible();
+  const nextStepText = await page.locator("#consult-next-step").textContent();
+  expect(await stored(CONSULT_NOTES_KEY)).toBeNull();
+
+  const save = page.getByRole("button", { name: "保存到本机" });
+  await expect(save).toBeVisible();
+  await save.evaluate((button) => {
+    button.click();
+    button.click();
+  });
+  await expect(stepStatus).toHaveText("待完成");
+  await savedSummary.click();
+  await expect(savedQuestion).toHaveCount(1);
+
+  await page.reload();
+  await open.click();
+  await savedSummary.click();
+  await savedQuestion.click();
+  await expect(page.locator("#consult-next-step")).toHaveText(nextStepText);
+  await page.getByRole("button", { name: "复制行动便签" }).click();
+  const copyStatus = page.locator("#consult-copy-status");
+  await expect(copyStatus).toHaveText(/已复制行动便签|已选中便签/);
+  const copied = await page.evaluate(() =>
+    document.querySelector("#consult-copy-status").textContent.startsWith("已复制")
+      ? navigator.clipboard.readText()
+      : window.getSelection().toString(),
+  );
+  expect(copied).toContain(question);
+  expect(copied).toContain(nextStepText);
+  await page.getByRole("button", { name: "标为已完成" }).click();
+  await expect(stepStatus).toHaveText("已完成");
+
+  await page.reload();
+  await open.click();
+  await savedSummary.click();
+  await savedQuestion.click();
+  await expect(stepStatus).toHaveText("已完成");
+  await page.getByRole("button", { name: "改为待完成" }).click();
+  await expect(stepStatus).toHaveText("待完成");
+  await page.getByRole("button", { name: "删除本机便签" }).click();
+  await expect(savedQuestion).toHaveCount(0);
+  expect(await stored(CONSULT_NOTES_KEY)).toBeNull();
+  expect(await stored(STORAGE_KEY)).toBe(mainSaveBefore);
+  expect(consultRequests).toBe(1);
 });

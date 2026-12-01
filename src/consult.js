@@ -1,4 +1,10 @@
 import { NPCS } from "../lib/world.js";
+import {
+  CONSULT_NOTES_KEY,
+  normalizeConsultResult,
+  readConsultNotes,
+  updateConsultNotes,
+} from "./consult-notes.js";
 
 const example = "我做了一个预约网页，长辈找不到入口。今天先改哪里？";
 
@@ -19,6 +25,11 @@ export const consultMarkup = `
       </div>
       <p id="consult-status" role="status"></p>
     </form>
+    <details class="consult-saved" id="consult-saved">
+      <summary id="consult-saved-summary">已保存便签</summary>
+      <p class="muted" id="consult-saved-empty">还没有保存便签。保存后，可以在这里继续查看。</p>
+      <ul id="consult-saved-list" class="consult-saved-list"></ul>
+    </details>
     <section id="consult-result" aria-labelledby="consult-result-title" hidden>
       <div class="consult-note" id="consult-note">
         <div class="section-title">
@@ -28,12 +39,18 @@ export const consultMarkup = `
         <p id="consult-result-question"></p>
         <dl id="consult-advice"></dl>
         <p class="consult-next"><strong>下一步</strong><span id="consult-next-step"></span></p>
+        <p id="consult-step-status" hidden></p>
       </div>
-      <div class="consult-actions consult-copy-actions">
-        <p id="consult-copy-status" role="status"></p>
-        <button type="button" id="consult-copy">复制行动便签</button>
+      <div class="consult-actions consult-note-actions">
+        <button type="button" class="quiet" id="consult-copy">复制行动便签</button>
+        <button type="button" id="consult-save">保存到本机</button>
+        <button type="button" id="consult-toggle-complete" hidden>标为已完成</button>
+        <button type="button" class="quiet" id="consult-remove" hidden>删除本机便签</button>
+        <button type="button" class="quiet" id="consult-return-current" hidden>返回本次便签</button>
       </div>
+      <p id="consult-copy-status" role="status"></p>
     </section>
+    <p id="consult-saved-status" role="status"></p>
   </div>
 </dialog>`;
 
@@ -44,8 +61,17 @@ export function setupConsult({ request, onToggle, canOpen }) {
   const question = $("#consult-question");
   const send = $("#consult-send");
   const status = $("#consult-status");
+  const savedStatus = $("#consult-saved-status");
+  const savedSummary = $("#consult-saved-summary");
+  const save = $("#consult-save");
+  const toggle = $("#consult-toggle-complete");
+  const remove = $("#consult-remove");
   const viewport = window.visualViewport;
   let pending;
+  let currentNote;
+  let selectedNoteId;
+  let savedNotes = [];
+  let writingNotes = false;
   let noteText = "";
 
   function updateViewport() {
@@ -58,6 +84,7 @@ export function setupConsult({ request, onToggle, canOpen }) {
   entry.onclick = () => {
     if (!canOpen()) return;
     dialog.showModal();
+    refreshSavedNotes();
     updateViewport();
     onToggle();
     $("#consult-title").focus({ preventScroll: true });
@@ -91,30 +118,178 @@ export function setupConsult({ request, onToggle, canOpen }) {
     question.focus();
   };
 
-  function showNote(prompt, response) {
-    const modeLabel = response.mode === "demo" ? "规则演示" : "AI 建议";
+  function selectedNote() {
+    return savedNotes.find(({ id }) => id === selectedNoteId);
+  }
+
+  function showNote(focus = false) {
+    const savedNote = selectedNote();
+    const note = savedNote ?? currentNote;
+    const result = $("#consult-result");
     const advice = $("#consult-advice");
+    const prompt = $("#consult-result-question");
+    const nextStep = $("#consult-next-step");
+    const stepStatus = $("#consult-step-status");
+    result.hidden = !note;
+    save.hidden = !!savedNote;
+    toggle.hidden = remove.hidden = stepStatus.hidden = !savedNote;
+    $("#consult-return-current").hidden = !savedNote || !currentNote;
     advice.replaceChildren();
+    if (!note) {
+      noteText = "";
+      prompt.textContent = nextStep.textContent = stepStatus.textContent = "";
+      return;
+    }
+    const modeLabel = note.mode === "demo" ? "规则演示" : "AI 建议";
     for (const resident of NPCS) {
       const name = document.createElement("dt");
       name.textContent = `${resident.name} · ${resident.role}`;
       const text = document.createElement("dd");
-      text.textContent = response.advice[resident.id];
+      text.textContent = note.advice[resident.id];
       advice.append(name, text);
     }
     $("#consult-mode").textContent = modeLabel;
-    $("#consult-result-question").textContent = prompt;
-    $("#consult-next-step").textContent = response.nextStep;
-    $("#consult-copy-status").textContent = "";
+    prompt.textContent = note.question;
+    nextStep.textContent = note.nextStep;
+    stepStatus.textContent = savedNote?.completed ? "已完成" : "待完成";
+    toggle.textContent = savedNote?.completed ? "改为待完成" : "标为已完成";
     noteText = [
       `三人会诊 · ${modeLabel}`,
-      prompt,
-      ...NPCS.map((n) => `${n.name} · ${n.role}\n${response.advice[n.id]}`),
-      `下一步\n${response.nextStep}`,
+      note.question,
+      ...NPCS.map((n) => `${n.name} · ${n.role}\n${note.advice[n.id]}`),
+      `下一步\n${note.nextStep}`,
     ].join("\n\n");
-    $("#consult-result").hidden = false;
-    $("#consult-result-title").focus();
+    if (focus) {
+      $("#consult-copy-status").textContent = "";
+      $("#consult-result-title").focus();
+    }
   }
+
+  function renderSavedList() {
+    const activeId = document.activeElement?.dataset.consultNoteId;
+    const list = $("#consult-saved-list");
+    let activeButton;
+    list.replaceChildren(...savedNotes.map((note) => {
+      const item = document.createElement("li");
+      const button = document.createElement("button");
+      const step = document.createElement("span");
+      button.className = "quiet";
+      button.type = "button";
+      button.dataset.consultNoteId = note.id;
+      button.textContent = note.question;
+      button.onclick = () => {
+        selectedNoteId = note.id;
+        savedStatus.textContent = "";
+        showNote(true);
+      };
+      step.textContent = note.completed ? "已完成" : "待完成";
+      item.append(button, step);
+      if (activeId === note.id) activeButton = button;
+      return item;
+    }));
+    $("#consult-saved-empty").hidden = savedNotes.length > 0;
+    if (activeId) (activeButton ?? savedSummary).focus({ preventScroll: true });
+  }
+
+  function refreshSavedNotes() {
+    const wasViewingSaved = !!selectedNoteId;
+    try {
+      savedNotes = readConsultNotes(localStorage);
+    } catch {
+      savedStatus.textContent = "暂时无法读取本机便签。";
+      return;
+    }
+    if (!selectedNote()) selectedNoteId = undefined;
+    renderSavedList();
+    if (wasViewingSaved) {
+      if (!selectedNoteId && $("#consult-result").contains(document.activeElement))
+        savedSummary.focus({ preventScroll: true });
+      showNote();
+    }
+  }
+
+  addEventListener("storage", (event) => {
+    if (dialog.open && (event.key === CONSULT_NOTES_KEY || event.key === null))
+      refreshSavedNotes();
+  });
+
+  async function changeSavedNotes(update, feedback) {
+    if (writingNotes) return false;
+    writingNotes = true;
+    for (const button of [save, toggle, remove]) button.disabled = true;
+    try {
+      savedNotes = await updateConsultNotes(localStorage, navigator.locks, update);
+      renderSavedList();
+      savedStatus.textContent = feedback;
+      return true;
+    } catch (error) {
+      savedStatus.textContent = error instanceof DOMException || error instanceof SyntaxError
+        ? "暂时无法更改本机便签，仍可以复制行动便签。"
+        : error.message;
+      return false;
+    } finally {
+      writingNotes = false;
+      for (const button of [save, toggle, remove]) button.disabled = false;
+    }
+  }
+
+  save.onclick = async () => {
+    const note = currentNote;
+    if (!note || selectedNoteId) return;
+    const id = globalThis.crypto?.randomUUID?.();
+    if (!id) {
+      savedStatus.textContent = "当前浏览器无法安全保存本机便签。";
+      return;
+    }
+    const saved = await changeSavedNotes(
+      (notes) => [{ ...note, id, completed: false }, ...notes],
+      "已保存到本机。",
+    );
+    if (!saved || note !== currentNote) return;
+    currentNote = undefined;
+    if (!selectedNoteId) selectedNoteId = id;
+    showNote();
+    if (dialog.open && selectedNoteId === id) toggle.focus({ preventScroll: true });
+  };
+
+  toggle.onclick = async () => {
+    const note = selectedNote();
+    if (!note) return;
+    const completed = !note.completed;
+    const saved = await changeSavedNotes((notes) => {
+      if (!notes.some(({ id }) => id === note.id)) return notes;
+      return notes.map((item) => item.id === note.id ? { ...item, completed } : item);
+    }, completed ? "下一步已标为完成。" : "下一步已改为待完成。");
+    if (!saved || selectedNoteId !== note.id) return;
+    if (!selectedNote()) {
+      selectedNoteId = undefined;
+      showNote();
+      savedStatus.textContent = "便签已在其他页面删除。";
+      if (dialog.open) savedSummary.focus();
+    } else {
+      showNote();
+      if (dialog.open) toggle.focus({ preventScroll: true });
+    }
+  };
+
+  remove.onclick = async () => {
+    const note = selectedNote();
+    if (!note) return;
+    const saved = await changeSavedNotes(
+      (notes) => notes.filter(({ id }) => id !== note.id),
+      "已删除本机便签。",
+    );
+    if (!saved || selectedNoteId !== note.id) return;
+    selectedNoteId = undefined;
+    showNote();
+    if (dialog.open) savedSummary.focus();
+  };
+
+  $("#consult-return-current").onclick = () => {
+    selectedNoteId = undefined;
+    savedStatus.textContent = "";
+    showNote(true);
+  };
 
   $("#consult-form").onsubmit = async (event) => {
     event.preventDefault();
@@ -132,16 +307,12 @@ export function setupConsult({ request, onToggle, canOpen }) {
     try {
       const response = await request(prompt, controller.signal);
       if (pending !== controller) return;
-      if (
-        !["demo", "ai"].includes(response?.mode) ||
-        typeof response.nextStep !== "string" ||
-        !response.nextStep.trim() ||
-        NPCS.some(({ id }) =>
-          typeof response.advice?.[id] !== "string" || !response.advice[id].trim(),
-        )
-      )
-        throw new Error("建议格式不完整，请再试一次。");
-      showNote(prompt, response);
+      const note = normalizeConsultResult(prompt, response);
+      if (!note) throw new Error("建议格式不完整，请再试一次。");
+      currentNote = note;
+      selectedNoteId = undefined;
+      savedStatus.textContent = "";
+      showNote(true);
       status.textContent = "行动便签已生成。";
     } catch (error) {
       if (pending !== controller) return;
