@@ -9,6 +9,7 @@ import {
 } from "../lib/memory.js";
 import { createWorld, nearestNPC, canMove } from "./world.js";
 import { consultMarkup, setupConsult } from "./consult.js";
+import { friendshipStories, hasFriendshipStory } from "./friendship.js";
 import {
   dailyDay,
   dailyLampFollowUp,
@@ -55,7 +56,10 @@ document.querySelector("#app").innerHTML = `
   <p id="chat-role" class="muted"></p>
   <div class="relationship"><span id="relation-text"></span><progress id="affinity" max="100" value="0"></progress></div>
   <div class="tabs" role="tablist" aria-label="角色信息"><button id="tab-chat" role="tab" aria-selected="true">对话</button><button id="tab-memory" role="tab" aria-selected="false">记忆</button></div>
-  <div id="messages" role="log" aria-live="polite"></div>
+  <div id="messages" role="log" aria-live="polite">
+    <div id="message-history"></div>
+    <details id="friendship-story" class="message" hidden><summary></summary><p></p></details>
+  </div>
   <div id="memories" hidden>
     <div id="memory-list"></div>
     <form id="memory-editor" hidden>
@@ -337,7 +341,7 @@ function appendChatMessage(role, text) {
   const content = document.createElement("p");
   content.textContent = text;
   message.append(label, content);
-  $("#messages").append(message);
+  $("#message-history").append(message);
 }
 
 function renderChat() {
@@ -348,7 +352,7 @@ function renderChat() {
   $("#relation-text").textContent =
     `${relationship(r.affinity)} · 好感度 ${r.affinity}/100`;
   $("#affinity").value = r.affinity;
-  $("#messages").replaceChildren();
+  $("#message-history").replaceChildren();
   $("#starter").hidden = r.history.length > 0;
   const greeting = greetFromMemory ? returnGreeting(r.memories) : "";
   if (!r.history.length && !greeting)
@@ -357,6 +361,12 @@ function renderChat() {
   if (greeting) appendChatMessage("assistant", greeting);
   const lamp = greetFromMemory && dailyLampFollowUp(state.dailyChoices);
   if (lamp?.npcId === selected.id) appendChatMessage("assistant", lamp.line);
+  const story = hasFriendshipStory(r) ? friendshipStories[selected.id] : null;
+  $("#friendship-story").hidden = !story;
+  if (story) {
+    $("#friendship-story summary").textContent = `${selected.name}的小故事 · ${story.title}`;
+    $("#friendship-story p").textContent = story.text;
+  }
   $("#messages").scrollTop = $("#messages").scrollHeight;
   renderMemories(r.memories);
 }
@@ -519,6 +529,7 @@ function openChat(n) {
     return;
   }
   selected = n;
+  $("#friendship-story").open = false;
   $("#message").value = chatDrafts.get(n.id) ?? "";
   const today = new Date().toDateString();
   greetFromMemory = greetedResidents.get(n.id) !== today;
@@ -776,6 +787,7 @@ $("#chat-form").onsubmit = async (e) => {
         updates,
       );
       const nextResident = {
+        ...resident,
         affinity: result.affinity,
         history: [
           ...(corrections.size ? keepHistoryLocally(resident.history) : resident.history),
@@ -784,6 +796,7 @@ $("#chat-form").onsubmit = async (e) => {
         ].slice(-50),
         memories,
       };
+      if (hasFriendshipStory(nextResident)) nextResident.storyUnlocked = true;
       return {
         generation,
         revision: latest.revision + 1,
@@ -798,6 +811,10 @@ $("#chat-form").onsubmit = async (e) => {
         },
       };
     });
+    if (!hasFriendshipStory(r) && hasFriendshipStory(state.residents[npc.id])) {
+      $("#friendship-story").open = true;
+      $("#messages").scrollTop = $("#messages").scrollHeight;
+    }
     lastPosition = { ...player };
     chatDrafts.delete(npc.id);
     $("#message").value = "";

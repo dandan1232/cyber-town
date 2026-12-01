@@ -1,6 +1,7 @@
 import { BROWSER_SAVE_VERSION, NPCS } from "../lib/world.js";
 import { mergeMemories } from "../lib/memory.js";
 import { normalizeDailyChoices } from "./daily.js";
+import { hasFriendshipStory } from "./friendship.js";
 import { canMove } from "./world.js";
 export const STORAGE_KEY = `cyber-town:save:v${BROWSER_SAVE_VERSION}`;
 export const PREVIOUS_STORAGE_KEYS = ["cyber-town:save:v2", "cyber-town:save"];
@@ -28,6 +29,7 @@ export function validateState(value) {
       throw new Error("角色存档不完整");
     state.residents[npc.id] = {
       affinity: Math.max(0, Math.min(100, record.affinity)),
+      ...(hasFriendshipStory(record) ? { storyUnlocked: true } : {}),
       history: (Array.isArray(record.history) ? record.history : [])
         .filter(
           (m) =>

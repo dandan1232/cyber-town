@@ -7,6 +7,7 @@ import chat from "../../api/chat.js";
 import consult from "../../api/consult.js";
 import status from "../../api/status.js";
 import { dailyDay, dailyStory } from "../../src/daily.js";
+import { freshState, STORAGE_KEY } from "../../src/storage.js";
 
 const handlers = {
   "/api/ambient": ambient,
@@ -143,6 +144,43 @@ test("moves the lamp and adds a resident greeting on the next local date", async
   await expect(scene).not.toHaveAttribute("aria-label", /台灯搬到了共用写字桌/);
   await expect.poll(() => pixel(628, 153)).toEqual(lampColor);
   expect(await pixel(364, 362)).toEqual(tableColor);
+});
+
+test("unlocks one resident's story and keeps it after affinity falls", async ({ page }) => {
+  await page.goto(url);
+  const state = freshState();
+  state.residents.engineer.affinity = 40;
+  await page.evaluate(({ key, state }) => {
+    localStorage.setItem(key, JSON.stringify({ generation: "story-test", revision: 0, state }));
+  }, { key: STORAGE_KEY, state });
+  await page.reload();
+  await page.getByRole("button", { name: /和张三聊聊/ }).click();
+  const story = page.locator("#friendship-story");
+  const summary = story.getByText(/两张同名访客证/);
+  const relation = page.locator("#relation-text");
+  const message = page.getByLabel("说点什么吧");
+  const send = page.getByRole("button", { name: "发送", exact: true });
+  await expect(relation).toContainText("40/100");
+  await expect(story).toBeHidden();
+
+  await message.fill("今天办公室人多吗？");
+  await send.click();
+  await expect(relation).toHaveText("友好 · 好感度 41/100");
+  await expect(summary).toBeVisible();
+  await expect(story.locator("p")).toBeVisible();
+  await message.fill("我讨厌你。");
+  await send.click();
+  await expect(relation).toContainText("38/100");
+
+  await page.reload();
+  await page.getByRole("button", { name: /和张三聊聊/ }).click();
+  await expect(summary).toBeVisible();
+  await expect(story.locator("p")).toBeHidden();
+  await summary.click();
+  await expect(story.locator("p")).toContainText("前台拿着两张不同的访客证");
+  await page.getByRole("button", { name: "结束对话" }).click();
+  await walkToResident(page, "ArrowRight", "李四");
+  await expect(story).toBeHidden();
 });
 
 test("keeps unsent drafts separate for each resident", async ({ page }) => {
