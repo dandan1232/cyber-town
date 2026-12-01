@@ -340,38 +340,125 @@ test("AI context, bounded sentiment, invalid responses, upstream failures and ti
     delete process.env.LLM_API_KEY;
   }
 });
-test("ambient generates all residents in one model call", async () => {
-  const demo = await request(ambient);
-  assert.equal(demo.body.mode, "demo");
-  assert.equal(Object.keys(demo.body.dialogues).length, 3);
-  const originalFetch = globalThis.fetch;
-  process.env.LLM_API_KEY = "test";
-  let calls = 0;
-  try {
-    globalThis.fetch = async () => {
-      calls++;
-      return {
-        ok: true,
-        json: async () => ({
-          choices: [
-            {
-              message: {
-                content:
-                  '{"engineer":"写代码","product":"看需求","designer":"画草图"}',
-              },
-            },
-          ],
-        }),
-      };
-    };
-    const result = await request(ambient);
-    assert.equal(result.statusCode, 200);
-    assert.equal(calls, 1);
-    assert.equal(result.body.dialogues.designer, "画草图");
-  } finally {
-    globalThis.fetch = originalFetch;
-    delete process.env.LLM_API_KEY;
+function setAmbientEnvironment(t, values) {
+  for (const [key, value] of Object.entries(values)) {
+    const previous = process.env[key];
+    if (value === undefined) delete process.env[key];
+    else process.env[key] = value;
+    t.after(() => {
+      if (previous === undefined) delete process.env[key];
+      else process.env[key] = previous;
+    });
   }
+}
+
+function ambientModelResponse(dialogues) {
+  return {
+    ok: true,
+    json: async () => ({
+      choices: [{ message: { content: JSON.stringify(dialogues) } }],
+    }),
+  };
+}
+
+const ambientGet = { method: "GET" };
+const ambientLines = { engineer: "写代码", product: "看需求", designer: "画草图" };
+const cdnCacheHeader = "Vercel-CDN-Cache-Control";
+
+test("ambient supports GET and legacy POST in demo mode", async (t) => {
+  setAmbientEnvironment(t, { LLM_API_KEY: undefined, APP_ACCESS_KEY: undefined });
+  for (const method of ["GET", "POST"]) {
+    const demo = await request(ambient, undefined, { method });
+    assert.equal(demo.statusCode, 200);
+    assert.equal(demo.body.mode, "demo");
+    assert.equal(Object.keys(demo.body.dialogues).length, 3);
+    assert.equal(demo.headers["Cache-Control"], "no-store");
+  }
+  const unsupported = await request(ambient, undefined, { method: "PUT" });
+  assert.equal(unsupported.statusCode, 405);
+  assert.equal(unsupported.headers.Allow, "GET, POST");
+});
+
+test("ambient batches three lines, shares in-flight results and expires after five minutes", async (t) => {
+  setAmbientEnvironment(t, {
+    LLM_API_KEY: "ambient-cache-test",
+    APP_ACCESS_KEY: undefined,
+    VERCEL_ENV: "production",
+  });
+  let now = Date.now();
+  t.mock.method(Date, "now", () => now);
+  const pending = Promise.withResolvers();
+  const fetch = t.mock.method(globalThis, "fetch", async () => {
+    await pending.promise;
+    return ambientModelResponse(ambientLines);
+  });
+  const first = request(ambient, undefined, ambientGet);
+  const simultaneous = request(ambient);
+  pending.resolve();
+  const [get, post] = await Promise.all([first, simultaneous]);
+  assert.equal(fetch.mock.callCount(), 1);
+  assert.equal(get.statusCode, 200);
+  assert.deepEqual(get.body, { mode: "ai", dialogues: ambientLines, generatedAt: now });
+  assert.deepEqual(post.body, get.body);
+  assert.equal(get.headers[cdnCacheHeader], "public, s-maxage=300");
+  assert.equal(get.headers["Cache-Control"], "public, max-age=0, must-revalidate");
+  assert.equal(post.headers[cdnCacheHeader], undefined);
+  assert.equal(post.headers["Cache-Control"], "no-store");
+
+  now += 4 * 60 * 1000;
+  const hit = await request(ambient, undefined, ambientGet);
+  assert.deepEqual(hit.body, get.body);
+  assert.equal(hit.headers[cdnCacheHeader], "public, s-maxage=60");
+  assert.equal(fetch.mock.callCount(), 1);
+
+  now += 60 * 1000;
+  const refreshed = await request(ambient, undefined, ambientGet);
+  assert.equal(refreshed.body.generatedAt, now);
+  assert.equal(fetch.mock.callCount(), 2);
+});
+
+test("ambient retries failed generation and isolates cache across access and model changes", async (t) => {
+  setAmbientEnvironment(t, {
+    LLM_API_KEY: "ambient-access-test",
+    LLM_MODEL: "ambient-model-test",
+    APP_ACCESS_KEY: undefined,
+    VERCEL_ENV: "production",
+  });
+  let dialogues = { engineer: "没有生成完整内容" };
+  const fetch = t.mock.method(globalThis, "fetch", async () => ambientModelResponse(dialogues));
+  const failed = await request(ambient, undefined, ambientGet);
+  assert.equal(failed.statusCode, 502);
+  assert.equal(failed.headers[cdnCacheHeader], undefined);
+  assert.equal(failed.headers["Cache-Control"], "no-store");
+
+  dialogues = ambientLines;
+  const recovered = await request(ambient, undefined, ambientGet);
+  assert.equal(recovered.statusCode, 200);
+  assert.deepEqual(recovered.body.dialogues, ambientLines);
+  assert.equal(fetch.mock.callCount(), 2);
+
+  process.env.APP_ACCESS_KEY = "ambient-private-test";
+  const denied = await request(ambient, undefined, ambientGet);
+  assert.equal(denied.statusCode, 401);
+  assert.equal(denied.headers[cdnCacheHeader], undefined);
+  assert.equal(denied.headers["Cache-Control"], "no-store");
+  assert.equal(fetch.mock.callCount(), 2);
+
+  dialogues = { ...ambientLines, designer: "换了访问配置" };
+  const authorized = { ...ambientGet, headers: { "x-access-key": "ambient-private-test" } };
+  const protectedReply = await request(ambient, undefined, authorized);
+  assert.equal(protectedReply.statusCode, 200);
+  assert.deepEqual(protectedReply.body.dialogues, dialogues);
+  assert.equal(protectedReply.headers[cdnCacheHeader], undefined);
+  assert.equal(protectedReply.headers["Cache-Control"], "no-store");
+  assert.deepEqual((await request(ambient, undefined, authorized)).body, protectedReply.body);
+  assert.equal(fetch.mock.callCount(), 3);
+
+  process.env.LLM_MODEL = "ambient-model-updated";
+  dialogues = { ...ambientLines, designer: "换了模型" };
+  const changed = await request(ambient, undefined, authorized);
+  assert.deepEqual(changed.body.dialogues, dialogues);
+  assert.equal(fetch.mock.callCount(), 4);
 });
 
 test("consult validates requests and offers role-specific demo advice", async (t) => {

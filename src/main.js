@@ -678,7 +678,7 @@ async function connect() {
 async function refreshAmbient() {
   if (accessRequired && !accessKey) return;
   try {
-    const data = await api("ambient", { body: {} });
+    const data = await api("ambient");
     world.setAmbient(data.dialogues);
   } catch (error) {
     toast(error.message);
