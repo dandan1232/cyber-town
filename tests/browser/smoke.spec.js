@@ -1,0 +1,217 @@
+import { once } from "node:events";
+import { createServer as createHttpServer } from "node:http";
+import { expect, test } from "@playwright/test";
+import { createServer as createViteServer } from "vite";
+import ambient from "../../api/ambient.js";
+import chat from "../../api/chat.js";
+import consult from "../../api/consult.js";
+import status from "../../api/status.js";
+
+const handlers = {
+  "/api/ambient": ambient,
+  "/api/chat": chat,
+  "/api/consult": consult,
+  "/api/status": status,
+};
+let httpServer;
+let vite;
+let url;
+
+async function handleApi(req, res, next) {
+  const handler = handlers[req.url.split("?")[0]];
+  if (!handler) return next();
+  try {
+    let body = "";
+    req.setEncoding("utf8");
+    for await (const chunk of req) body += chunk;
+    req.body = body || undefined;
+    res.status = (code) => {
+      res.statusCode = code;
+      return res;
+    };
+    res.json = (value) => {
+      res.setHeader("Content-Type", "application/json");
+      res.end(JSON.stringify(value));
+    };
+    await handler(req, res);
+  } catch (error) {
+    next(error);
+  }
+}
+
+test.beforeAll(async () => {
+  // Keep the test worker independent of the developer's model and access settings.
+  delete process.env.LLM_API_KEY;
+  delete process.env.APP_ACCESS_KEY;
+  vite = await createViteServer({
+    configFile: false,
+    envFile: false,
+    server: { middlewareMode: true, hmr: false },
+    plugins: [
+      {
+        name: "browser-test-api",
+        configureServer(server) {
+          server.middlewares.use(handleApi);
+        },
+      },
+    ],
+  });
+  httpServer = createHttpServer(vite.middlewares);
+  await once(httpServer.listen(0, "127.0.0.1"), "listening");
+  url = `http://127.0.0.1:${httpServer.address().port}/`;
+});
+
+test.afterAll(async () => {
+  if (httpServer?.listening) await new Promise((resolve) => httpServer.close(resolve));
+  await vite?.close();
+});
+
+test.afterEach(() => {
+  delete process.env.APP_ACCESS_KEY;
+});
+
+test("starts a demo chat and remembers it after reload", async ({ page }) => {
+  const introduction = "我叫小雨，我在做一个社区工具预约网页。";
+  const thread = page.locator("#messages");
+  await page.goto(url);
+  await expect(page.getByRole("heading", { name: "今天，和谁聊聊？" })).toBeVisible();
+  await expect(page.locator("#mode")).toContainText("演示模式");
+  await page.getByRole("button", { name: /和张三聊聊/ }).click();
+  await page.getByLabel("说点什么吧").fill(introduction);
+  await page.getByRole("button", { name: "发送", exact: true }).click();
+  await expect(thread.getByText(introduction, { exact: true })).toBeVisible();
+  const reply = await thread.locator(".assistant p").last().textContent();
+
+  await page.reload();
+  await page.getByRole("button", { name: /和张三聊聊/ }).click();
+  await expect(thread.getByText(introduction, { exact: true })).toBeVisible();
+  await expect(thread.getByText(reply, { exact: true })).toBeVisible();
+  await expect(thread.getByText("你上次提到「一个社区工具预约网页」，后来进展怎么样？")).toBeVisible();
+});
+
+async function walkToResident(page, key, name) {
+  await page.keyboard.down(key);
+  const interact = page.getByRole("button", { name: new RegExp(`和${name}聊聊`) });
+  try {
+    await expect(interact).toBeEnabled();
+  } finally {
+    await page.keyboard.up(key);
+  }
+  await interact.click();
+  await expect(page.getByRole("heading", { name, exact: true })).toBeVisible();
+}
+
+test("keeps unsent drafts separate for each resident", async ({ page }) => {
+  await page.goto(url);
+  const message = page.getByLabel("说点什么吧");
+  const close = page.getByRole("button", { name: "结束对话" });
+  await page.getByRole("button", { name: /和张三聊聊/ }).click();
+  await message.fill("想和张三聊接口设计");
+  await close.click();
+
+  await walkToResident(page, "ArrowRight", "李四");
+  await expect(message).toHaveValue("");
+  await message.fill("想和李四聊需求取舍");
+  await close.click();
+
+  await walkToResident(page, "ArrowLeft", "张三");
+  await expect(message).toHaveValue("想和张三聊接口设计");
+  await close.click();
+  await walkToResident(page, "ArrowRight", "李四");
+  await expect(message).toHaveValue("想和李四聊需求取舍");
+});
+
+async function openWithUnavailableStatus(page) {
+  await page.route(
+    "**/api/status",
+    (route) => route.fulfill({ status: 503, json: { error: "测试服务器暂未就绪" } }),
+    { times: 1 },
+  );
+  await page.goto(url);
+  await expect(page.locator("#mode")).toHaveText("服务未连接");
+}
+
+test("recovers the mode and background requests after a successful chat", async ({ page }) => {
+  await openWithUnavailableStatus(page);
+  let ambientRecovered = false;
+  page.on("response", (response) => {
+    if (
+      new URL(response.url()).pathname === "/api/ambient" &&
+      response.request().method() === "GET" &&
+      response.ok()
+    ) {
+      ambientRecovered = true;
+    }
+  });
+  await page.getByRole("button", { name: /和张三聊聊/ }).click();
+  await page.getByLabel("说点什么吧").fill("你好，张三！");
+  await page.getByRole("button", { name: "发送", exact: true }).click();
+  await expect(page.locator("#messages").getByText("你好，张三！", { exact: true })).toBeVisible();
+  await expect(page.locator("#mode")).toContainText("演示模式");
+  await expect.poll(() => ambientRecovered).toBe(true);
+});
+
+test("recovers after the browser comes back online", async ({ context, page }) => {
+  await openWithUnavailableStatus(page);
+  await context.setOffline(true);
+  await page.waitForFunction(() => !navigator.onLine);
+  await context.setOffline(false);
+  await expect(page.locator("#mode")).toContainText("演示模式");
+});
+
+test("unlocks protected browser features and prompts again after reload", async ({ page }) => {
+  const testKey = "browser-smoke-test-key";
+  process.env.APP_ACCESS_KEY = testKey;
+  const protectedRequests = [];
+  page.on("request", (request) => {
+    const path = new URL(request.url()).pathname;
+    if (path.startsWith("/api/") && path !== "/api/status") {
+      protectedRequests.push({
+        path,
+        authorized: request.headers()["x-access-key"] === testKey,
+      });
+    }
+  });
+
+  await page.goto(url);
+  const entry = page.locator("#access-entry");
+  const dialog = page.locator("#access-dialog");
+  const key = dialog.locator("#access-key");
+  const submit = dialog.locator("#access-submit");
+  await expect(entry).toBeVisible();
+  await entry.click();
+  await key.fill("wrong-test-key");
+  await submit.click();
+  await expect(dialog.locator("#access-status")).toContainText("请输入正确的访问口令");
+  expect(protectedRequests).toEqual([]);
+
+  await key.fill(testKey);
+  await submit.click();
+  await expect(dialog).toBeHidden();
+  await expect.poll(() => protectedRequests).toContainEqual({ path: "/api/ambient", authorized: true });
+
+  await page.getByRole("button", { name: /和张三聊聊/ }).click();
+  await page.getByLabel("说点什么吧").fill("你好，张三！");
+  await page.getByRole("button", { name: "发送", exact: true }).click();
+  await expect(page.locator("#messages").getByText("你好，张三！", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "结束对话" }).click();
+  await page.getByRole("button", { name: "三人会诊", exact: true }).click();
+  await page.getByLabel("你卡在哪一步？").fill("帮我看看预约表的入口怎么设计？");
+  await page.getByRole("button", { name: "请大家给建议" }).click();
+  await expect(page.getByRole("heading", { name: "行动便签" })).toBeVisible();
+
+  const requestCount = protectedRequests.length;
+  expect(protectedRequests.map(({ path }) => path)).toEqual(
+    expect.arrayContaining(["/api/chat", "/api/consult", "/api/ambient"]),
+  );
+  expect(protectedRequests.every(({ authorized }) => authorized)).toBe(true);
+  const keyWasStored = await page.evaluate((accessKey) =>
+    [localStorage, sessionStorage].some((storage) =>
+      Object.values(storage).some((value) => value.includes(accessKey)),
+    ), testKey,
+  );
+  expect(keyWasStored).toBe(false);
+  await page.reload();
+  await expect(entry).toBeVisible();
+  expect(protectedRequests).toHaveLength(requestCount);
+});

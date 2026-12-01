@@ -43,6 +43,8 @@ npm run build   # 生产构建
 npm run dev     # 只启动网页开发服务
 ```
 
+运行浏览器测试时，先用 `npx playwright install chromium` 安装测试用浏览器，再运行 `npm run test:browser`。如果本机已安装 Chrome，也可用 PowerShell 设置 `$env:PLAYWRIGHT_BROWSER_CHANNEL = 'chrome'` 后直接运行。测试会启动独立的本地服务，使用演示模式。
+
 ## 技术实现
 
 Vite 构建静态页面，原生 JavaScript 管理键盘、触控和对话界面。办公室、人物和背景气泡由 Canvas 2D 逐帧绘制，场景代码也负责家具碰撞和交谈距离。生产环境由 Vercel 托管静态页面，网页通过同一域名调用 Node.js Functions。[场景代码](src/world.js) · [交互代码](src/main.js)
@@ -68,7 +70,7 @@ flowchart LR
 | `GET /api/status` | 页面打开时读取当前模式（`demo` 或 `ai`）。 |
 | `POST /api/chat` | 接收居民 ID、消息、近期对话、选出的记忆和当前好感度，返回回复、分数变化和新增记忆。 |
 | `POST /api/consult` | 接收一个问题，返回三位居民的建议和一项下一步行动。 |
-| `POST /api/ambient` | 一次获取三位居民的背景气泡台词。 |
+| `GET /api/ambient` | 一次获取三位居民的背景气泡台词。 |
 
 ## 部署与模型配置
 
