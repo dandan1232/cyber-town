@@ -1,9 +1,12 @@
 import { BROWSER_SAVE_VERSION, NPCS } from "../lib/world.js";
 import { mergeMemories } from "../lib/memory.js";
 import { normalizeDailyChoices } from "./daily.js";
+import { canMove } from "./world.js";
 export const STORAGE_KEY = `cyber-town:save:v${BROWSER_SAVE_VERSION}`;
 export const PREVIOUS_STORAGE_KEYS = ["cyber-town:save:v2", "cyber-town:save"];
 export const LEGACY_STORAGE_KEY = "cyber-town:v1";
+const maxDateTimestamp = 8_640_000_000_000_000;
+
 export function freshState() {
   return {
     version: 1,
@@ -17,8 +20,7 @@ export function freshState() {
 }
 export function validateState(value) {
   if (!value || value.version !== 1) throw new Error("存档版本不支持");
-  const now = Date.now();
-  const validTime = (at) => Number.isFinite(at) && at > 0 && at <= now + 60000;
+  const validTime = (at) => Number.isFinite(at) && at > 0 && at <= maxDateTimestamp;
   const state = freshState();
   for (const npc of NPCS) {
     const record = value.residents?.[npc.id];
@@ -43,7 +45,7 @@ export function validateState(value) {
         })),
       memories: mergeMemories(
         (Array.isArray(record.memories) ? record.memories : [])
-          .filter((m) => m?.kind !== undefined || validTime(m?.at))
+          .filter((m) => validTime(m?.at))
           .slice(-200),
       ),
     };
@@ -53,11 +55,9 @@ export function validateState(value) {
     .filter((l) => l && typeof l.text === "string" && validTime(l.at))
     .slice(-100)
     .map((l) => ({ text: l.text.slice(0, 1000), at: l.at }));
-  if (Number.isFinite(value.player?.x) && Number.isFinite(value.player?.y))
-    state.player = {
-      x: Math.max(40, Math.min(800, value.player.x)),
-      y: Math.max(110, Math.min(520, value.player.y)),
-    };
+  const { x, y } = value.player ?? {};
+  if (Number.isFinite(x) && Number.isFinite(y) && canMove(x, y))
+    state.player = { x, y };
   return state;
 }
 function priorSnapshot(storage) {

@@ -35,7 +35,7 @@ test("save import filters null, invalid roles and invalid dates without crashing
     null,
     false,
     { role: "system", content: "bad", at: now },
-    ...[-1, 0, Infinity, now + 120000, "yesterday"].map((at) => ({
+    ...[-1, 0, Infinity, 8.64e15 + 1, "yesterday"].map((at) => ({
       role: "user",
       content: "bad",
       at,
@@ -59,10 +59,9 @@ test("save import filters null, invalid roles and invalid dates without crashing
   assert.deepEqual(imported.logs, [{ text: "good", at: now }]);
 });
 
-test("save import bounds size, strings, affinity and position", () => {
+test("save import bounds size, strings and affinity", () => {
   const save = freshState(),
     now = Date.now();
-  save.player = { x: -300, y: 10000 };
   save.residents.engineer.affinity = 300;
   save.residents.product.affinity = -20;
   save.residents.engineer.history = Array.from({ length: 60 }, (_, i) => ({
@@ -88,7 +87,6 @@ test("save import bounds size, strings, affinity and position", () => {
     r = imported.residents.engineer;
   assert.equal(r.affinity, 100);
   assert.equal(imported.residents.product.affinity, 0);
-  assert.deepEqual(imported.player, { x: 40, y: 520 });
   assert.equal(r.history.length, 50);
   assert.equal(r.memories.length, 3);
   assert.equal(r.memories[0].text, "写 Python");
@@ -108,6 +106,37 @@ test("save import bounds size, strings, affinity and position", () => {
     Buffer.byteLength(JSON.stringify(request)) < 100000,
     "maximal imported Chinese histories remain within API body limit",
   );
+});
+
+test("saving positions uses the same boundaries and obstacles as movement", () => {
+  const save = freshState();
+  for (const player of [{ x: 810, y: 140 }, { x: 30, y: 140 }, { x: 420, y: 528 }]) {
+    assert.equal(canMove(player.x, player.y), true);
+    assert.deepEqual(validateState({ ...save, player }).player, player);
+  }
+  for (const player of [{ x: -300, y: 10000 }, { x: 800, y: 140 }, { x: "420", y: 310 }]) {
+    assert.deepEqual(validateState({ ...save, player }).player, save.player);
+  }
+});
+
+test("reading current and legacy saves preserves records after a clock rollback", () => {
+  const save = freshState();
+  const at = Date.now() + 120000;
+  const resident = save.residents.engineer;
+  resident.history.push({ role: "user", content: "你好", at, localOnly: true });
+  resident.memories.push({ text: "我喜欢下雨。", at });
+  save.logs.push({ text: "一次小镇互动", at });
+
+  for (const [key, value] of [
+    [STORAGE_KEY, { generation: "current", revision: 1, state: save }],
+    [LEGACY_STORAGE_KEY, save],
+  ]) {
+    const encoded = JSON.stringify(value);
+    const { state } = readSave({ getItem: (requested) => requested === key ? encoded : null });
+    assert.deepEqual(state.residents.engineer.history, resident.history);
+    assert.deepEqual(state.residents.engineer.memories, [{ kind: "interest", text: "下雨", at }]);
+    assert.deepEqual(state.logs, save.logs);
+  }
 });
 
 test("invalid save versions and corrupted JSON fail explicitly", () => {
