@@ -958,6 +958,8 @@ summary {
   }
   .top-actions {
     gap: 5px;
+    flex-wrap: wrap;
+    justify-content: flex-end;
   }
   .top-actions .quiet {
     font-size: 12px;

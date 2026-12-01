@@ -25,7 +25,7 @@ import {
 } from "./storage.js";
 
 document.querySelector("#app").innerHTML = `
-<header class="topbar"><a class="brand" href="/" aria-label="赛博小镇首页"><span class="brand-mark">▥</span><span>赛博小镇<small>CYBER TOWN</small></span></a><div class="top-actions"><span id="mode" class="mode">正在连接…</span><button id="settings" class="quiet">设置与存档</button></div></header>
+<header class="topbar"><a class="brand" href="/" aria-label="赛博小镇首页"><span class="brand-mark">▥</span><span>赛博小镇<small>CYBER TOWN</small></span></a><div class="top-actions"><span id="mode" class="mode">正在连接…</span><button id="access-entry" class="quiet" type="button" aria-haspopup="dialog" hidden>输入访问口令</button><button id="settings" class="quiet">设置与存档</button></div></header>
 <main><section class="game-column"><div class="scene-heading"><div><span class="eyebrow">一个有记忆的小世界</span><h1>今天，和谁聊聊？</h1><p>走近一点，故事就开始了。</p></div><div class="room-label"><span class="live-dot"></span>共享办公室<small>ROOM 01 · 三位伙伴在这里</small></div></div>
 <div class="game-frame">
   <div class="game-chrome"><button type="button" class="quiet consult-entry" id="open-consult" aria-haspopup="dialog">三人会诊</button><span id="clock">09:00 AM</span><button id="pause" class="quiet" aria-pressed="false">暂停移动</button></div>
@@ -74,6 +74,15 @@ document.querySelector("#app").innerHTML = `
 </section>
 </aside></main><footer><span>CYBER TOWN <span class="muted">/</span> 每一次交谈，都留下点什么。</span><span>慢一点，认识一个新朋友。</span></footer><div id="toast" role="status" hidden></div>
 ${consultMarkup}
+<dialog id="access-dialog" aria-labelledby="access-title">
+  <div class="section-title"><h2 id="access-title">访问口令</h2><button id="close-access" type="button" class="quiet" aria-label="关闭访问口令">关闭 ×</button></div>
+  <p>输入口令后可以和伙伴交谈，也可以使用三人会诊。</p>
+  <form id="access-form">
+    <label for="access-key">小镇访问口令</label>
+    <input id="access-key" type="password" autocomplete="off" required>
+    <div class="form-footer"><span id="access-status" role="status"></span><button id="access-submit" type="submit">解锁</button></div>
+  </form>
+</dialog>
 <dialog id="settings-dialog"><div class="section-title"><h2>设置与存档</h2><button id="close-settings" class="quiet" aria-label="关闭设置">关闭 ×</button></div><p>对话、好感度、记忆和小事记录保存在当前浏览器。清除浏览器数据会丢失进度，建议先导出存档。</p><div class="setting-row"><h3>我的小镇存档</h3><button id="export-save">导出存档</button><label class="file-label" for="import-save">导入存档</label><input id="import-save" type="file" accept="application/json,.json"><p id="import-status" aria-live="polite"></p></div><button id="reset" class="danger">重置此浏览器的小镇</button></dialog>`;
 
 const $ = (s) => document.querySelector(s);
@@ -103,6 +112,9 @@ let selected = null,
   busy = false,
   paused = false,
   mode = "connecting";
+let accessRequired = false;
+let accessKey = "";
+let accessVerification = null;
 const greetedResidents = new Map();
 let greetFromMemory = false;
 let editingMemory = null;
@@ -471,11 +483,12 @@ $("#cancel-memory-edit").onclick = () => {
 const world = createWorld($("#world"), NPCS, player, openChat, queuePositionSave);
 function updateMovement() {
   world.setEnabled(
-    !paused && !selected && !$("#settings-dialog").open && !$("#consult-dialog").open,
+    !paused && !selected && !$("#settings-dialog").open &&
+      !$("#consult-dialog").open && !$("#access-dialog").open,
   );
 }
 setupConsult({
-  request: (question, signal) => api("consult", { question }, signal),
+  request: (question, signal) => api("consult", { body: { question }, signal }),
   onToggle: updateMovement,
   canOpen: () => {
     if (!selected) return true;
@@ -550,7 +563,7 @@ $("#pause").onclick = () => {
   updateMovement();
 };
 addEventListener("keydown", (e) => {
-  if (e.key === "Escape" && !$("#settings-dialog").open && selected)
+  if (e.key === "Escape" && !$("#settings-dialog").open && !$("#access-dialog").open && selected)
     closeChat();
 });
 for (const button of document.querySelectorAll("[data-move]")) {
@@ -565,12 +578,64 @@ for (const button of document.querySelectorAll("[data-move]")) {
       world.keys.delete(button.dataset.move),
     );
 }
-async function api(path, body, signal) {
+function syncAccessEntry(required) {
+  accessRequired = required;
+  if (!required) accessKey = "";
+  $("#access-entry").hidden = !required || Boolean(accessKey);
+}
+function openAccessDialog() {
+  const dialog = $("#access-dialog");
+  if (dialog.open) return;
+  $("#access-status").textContent = "";
+  dialog.showModal();
+  updateMovement();
+  $("#access-key").focus();
+}
+$("#access-entry").onclick = openAccessDialog;
+$("#close-access").onclick = () => $("#access-dialog").close();
+$("#access-dialog").addEventListener("close", () => {
+  accessVerification?.abort();
+  $("#access-key").value = "";
+  updateMovement();
+});
+$("#access-form").onsubmit = async (event) => {
+  event.preventDefault();
+  const key = $("#access-key").value.trim();
+  if (!key || accessVerification) return;
+  const controller = new AbortController();
+  accessVerification = controller;
+  $("#access-submit").disabled = true;
+  $("#access-status").textContent = "正在验证…";
+  try {
+    const status = await api("status", { signal: controller.signal, key });
+    if (controller.signal.aborted || !$("#access-dialog").open) return;
+    accessKey = key;
+    displayStatus(status);
+    $("#access-dialog").close();
+    void refreshAmbient();
+  } catch (error) {
+    if (!controller.signal.aborted && $("#access-dialog").open) {
+      $("#access-status").textContent = error.message;
+      $("#access-key").select();
+    }
+  } finally {
+    accessVerification = null;
+    $("#access-submit").disabled = false;
+  }
+};
+
+async function api(path, { body, signal, key = accessKey } = {}) {
+  const protectedRequest = path !== "status";
+  if (protectedRequest && accessRequired && !key) {
+    if (path !== "ambient") openAccessDialog();
+    throw new Error("请先输入访问口令。");
+  }
   const timeout = AbortSignal.timeout(29000);
   const response = await fetch(`/api/${path}`, {
     method: body ? "POST" : "GET",
     headers: {
-      "Content-Type": "application/json",
+      ...(body ? { "Content-Type": "application/json" } : {}),
+      ...(key ? { "X-Access-Key": key } : {}),
     },
     ...(body ? { body: JSON.stringify(body) } : {}),
     signal: signal ? AbortSignal.any([timeout, signal]) : timeout,
@@ -581,17 +646,28 @@ async function api(path, body, signal) {
   } catch {
     throw new Error("服务接口暂不可用，请稍后重试。");
   }
-  if (!response.ok) throw new Error(data.error || "服务暂不可用，请稍后重试。");
+  if (!response.ok) {
+    if (response.status === 401 && protectedRequest && accessKey === key) {
+      accessKey = "";
+      syncAccessEntry(true);
+      if (path !== "ambient") openAccessDialog();
+    }
+    throw new Error(data.error || "服务暂不可用，请稍后重试。");
+  }
   return data;
+}
+function displayStatus(status) {
+  mode = status.mode;
+  $("#mode").textContent = mode === "ai"
+    ? "AI 对话模式"
+    : status.accessRequired ? "演示模式" : "演示模式 · 无需配置";
+  $("#mode").title =
+    mode === "ai" ? "对话由模型生成" : "规则回复，可体验移动、记忆和好感度";
+  syncAccessEntry(Boolean(status.accessRequired));
 }
 async function connect() {
   try {
-    const status = await api("status");
-    mode = status.mode;
-    $("#mode").textContent =
-      mode === "ai" ? "AI 对话模式" : "演示模式 · 无需配置";
-    $("#mode").title =
-      mode === "ai" ? "对话由模型生成" : "规则回复，可体验移动、记忆和好感度";
+    displayStatus(await api("status", { key: "" }));
     await refreshAmbient();
   } catch (error) {
     mode = "offline";
@@ -600,8 +676,9 @@ async function connect() {
   }
 }
 async function refreshAmbient() {
+  if (accessRequired && !accessKey) return;
   try {
-    const data = await api("ambient", {});
+    const data = await api("ambient", { body: {} });
     world.setAmbient(data.dialogues);
   } catch (error) {
     toast(error.message);
@@ -641,15 +718,17 @@ $("#chat-form").onsubmit = async (e) => {
   $("#send-status").textContent = `${npc.name}正在想怎么回答…`;
   try {
     const result = await api("chat", {
-      npcId: npc.id,
-      message,
-      history: correctedKinds.size
-        ? []
-        : r.history.filter((entry) => !entry.localOnly).slice(-10),
-      memories: r.memories.filter((item) => !correctedKinds.has(item.kind)),
-      memoryVersion: 2,
-      saveVersion: BROWSER_SAVE_VERSION,
-      affinity: r.affinity,
+      body: {
+        npcId: npc.id,
+        message,
+        history: correctedKinds.size
+          ? []
+          : r.history.filter((entry) => !entry.localOnly).slice(-10),
+        memories: r.memories.filter((item) => !correctedKinds.has(item.kind)),
+        memoryVersion: 2,
+        saveVersion: BROWSER_SAVE_VERSION,
+        affinity: r.affinity,
+      },
     });
     if (
       typeof result.reply !== "string" ||
