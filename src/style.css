@@ -706,6 +706,55 @@ dialog {
 dialog::backdrop {
   background: #101e1bd9;
 }
+#close-flowchart {
+  min-height: 44px;
+  white-space: nowrap;
+}
+.flowchart-paper {
+  margin: 16px 0 0;
+  padding: 14px 16px;
+  border: 1px solid #8e8765;
+  border-radius: 4px;
+  background: #e8dfbe;
+  color: #293b31;
+}
+.flowchart-paper figcaption {
+  color: #4a5b43;
+  font-size: 13px;
+}
+.flowchart-paper ol {
+  margin: 12px 0;
+  padding-left: 1.6em;
+}
+.flowchart-paper li {
+  position: relative;
+  padding: 6px 10px;
+  border: 1px solid #a59a77;
+  border-radius: 3px;
+  background: #f4ebd3;
+  line-height: 1.5;
+}
+.flowchart-paper li + li {
+  margin-top: 14px;
+}
+.flowchart-paper li + li::before {
+  position: absolute;
+  top: -11px;
+  left: 50%;
+  width: 6px;
+  height: 6px;
+  border-right: 1px solid #647455;
+  border-bottom: 1px solid #647455;
+  content: "";
+  transform: translateX(-50%) rotate(45deg);
+}
+.flowchart-paper p {
+  margin: 6px 0 0;
+}
+.flowchart-mark {
+  color: #81472e;
+  font-weight: 700;
+}
 dialog.consult-dialog {
   width: min(620px, calc(100% - 32px));
   max-width: none;

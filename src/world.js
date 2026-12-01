@@ -1,5 +1,6 @@
 export const WIDTH = 840,
   HEIGHT = 560;
+export const FLOWCHART = { x: 385, y: 360 };
 export const OBSTACLES = [
   { x: 150, y: 120, w: 190, h: 48 },
   { x: 505, y: 120, w: 190, h: 48 },
@@ -30,7 +31,18 @@ export function nearestNPC(player, npcs) {
     )
     .find((n) => Math.hypot(n.x - player.x, n.y - player.y) < 82);
 }
-export function createWorld(canvas, npcs, player, interact, onMove) {
+
+export function nearestSceneTarget(player, npcs, hasFlowchart) {
+  const npc = nearestNPC(player, npcs);
+  if (hasFlowchart) {
+    const distance = Math.hypot(FLOWCHART.x - player.x, FLOWCHART.y - player.y);
+    if (distance < 62 && (!npc || distance < Math.hypot(npc.x - player.x, npc.y - player.y)))
+      return FLOWCHART;
+  }
+  return npc;
+}
+
+export function createWorld(canvas, npcs, player, { onInteract, onTalk, onMove }) {
   const ctx = canvas.getContext("2d");
   const keys = new Set();
   let last = 0,
@@ -95,12 +107,13 @@ export function createWorld(canvas, npcs, player, interact, onMove) {
     rect(649, 146, 1, 8, "#b69370");
     if (lampPlacement === "writing-desk") {
       // The paper sits beside the keyboard on the shared table.
-      rect(376, 356, 18, 13, "#aa835e");
-      rect(376, 354, 18, 13, "#f3e5be");
-      rect(378, 357, 5, 3, "#587963");
-      rect(383, 358, 4, 1, "#587963");
-      rect(386, 359, 1, 3, "#587963");
-      rect(385, 362, 6, 3, "#587963");
+      const { x, y } = FLOWCHART;
+      rect(x - 9, y - 4, 18, 13, "#aa835e");
+      rect(x - 9, y - 6, 18, 13, "#f3e5be");
+      rect(x - 7, y - 3, 5, 3, "#587963");
+      rect(x - 2, y - 2, 4, 1, "#587963");
+      rect(x + 1, y - 1, 1, 3, "#587963");
+      rect(x, y + 2, 6, 3, "#587963");
       rect(479, 333, 2, 6, "#ae765b");
       rect(483, 335, 2, 4, "#536d60");
       lamp(364, 359);
@@ -184,12 +197,13 @@ export function createWorld(canvas, npcs, player, interact, onMove) {
     plant(70, 493);
     text("休 息 区", 102, 474, "#445f4b", 13);
     text("咖 啡 角", 735, 445, "#445f4b", 13);
-    const nearby = nearestNPC(player, npcs);
+    const nearby = nearestSceneTarget(player, npcs, lampPlacement === "writing-desk");
     if (nearby) {
       ctx.strokeStyle = "#f9e6ba";
       ctx.lineWidth = 2;
       ctx.setLineDash([5, 5]);
-      ctx.strokeRect(nearby.x - 27, nearby.y - 52, 54, 66);
+      if (nearby === FLOWCHART) ctx.strokeRect(nearby.x - 13, nearby.y - 10, 26, 21);
+      else ctx.strokeRect(nearby.x - 27, nearby.y - 52, 54, 66);
       ctx.setLineDash([]);
     }
     for (const n of [
@@ -245,7 +259,7 @@ export function createWorld(canvas, npcs, player, interact, onMove) {
     ) {
       e.preventDefault();
       keys.add(key);
-      if (key === "e" && !e.repeat) interact(nearestNPC(player, npcs));
+      if (key === "e" && !e.repeat) onInteract();
     }
   });
   addEventListener("keyup", (e) =>
@@ -258,7 +272,7 @@ export function createWorld(canvas, npcs, player, interact, onMove) {
     const x = ((e.clientX - r.left) * 840) / r.width,
       y = ((e.clientY - r.top) * 560) / r.height;
     const n = npcs.find((n) => Math.hypot(n.x - x, n.y - y) < 45);
-    if (n) interact(n);
+    if (n) onTalk(n);
   });
   requestAnimationFrame(draw);
   return {

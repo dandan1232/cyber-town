@@ -104,17 +104,26 @@ async function walkToResident(page, key, name) {
   await expect(page.getByRole("heading", { name, exact: true })).toBeVisible();
 }
 
-test("moves the lamp and adds a resident greeting on the next local date", async ({ page }) => {
+function deskLampDate() {
   const date = new Date(2026, 11, 1, 12);
   while (dailyStory(dailyDay(date)).id !== "desk-lamp") date.setDate(date.getDate() + 1);
+  return date;
+}
+
+function scenePixel(scene, x, y) {
+  return scene.evaluate((canvas, [px, py]) =>
+    Array.from(canvas.getContext("2d").getImageData(px, py, 1, 1).data), [x, y],
+  );
+}
+
+test("moves the lamp and adds a resident greeting on the next local date", async ({ page }) => {
+  const date = deskLampDate();
   await page.clock.setFixedTime(date);
   await page.goto(url);
 
   const scene = page.locator("#world");
   const board = page.locator("#daily-board summary");
-  const pixel = (x, y) => scene.evaluate((canvas, [px, py]) =>
-    Array.from(canvas.getContext("2d").getImageData(px, py, 1, 1).data), [x, y],
-  );
+  const pixel = (x, y) => scenePixel(scene, x, y);
   const lampColor = [68, 95, 81, 255];
   const tableColor = [200, 160, 118, 255];
   await expect.poll(() => pixel(628, 153)).toEqual(lampColor);
@@ -145,6 +154,88 @@ test("moves the lamp and adds a resident greeting on the next local date", async
   await expect(scene).not.toHaveAttribute("aria-label", /台灯搬到了共用写字桌/);
   await expect.poll(() => pixel(628, 153)).toEqual(lampColor);
   expect(await pixel(364, 362)).toEqual(tableColor);
+});
+
+test.describe("flowchart interaction", () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+
+  test("opens by keyboard and touch only on the writing-desk follow-up day", async ({ page }) => {
+    const date = deskLampDate();
+    const choiceDay = dailyDay(date);
+    const state = freshState();
+    state.player = { x: 385, y: 392 };
+    state.dailyChoices = [{ day: choiceDay, storyId: "desk-lamp", choiceId: "writing-desk" }];
+    await page.addInitScript(({ key, state }) => {
+      if (localStorage.getItem(key) === null)
+        localStorage.setItem(key, JSON.stringify({ generation: "flowchart-test", revision: 0, state }));
+    }, { key: STORAGE_KEY, state });
+    await page.clock.install({ time: date });
+    await page.clock.pauseAt(new Date(date.getTime() + 1000));
+    await page.goto(url);
+    const scene = page.locator("#world");
+    const action = page.locator("#interact");
+    const dialog = page.locator("#flowchart-dialog");
+    const title = dialog.getByRole("heading", { name: "共用桌上的流程图" });
+    const advanceDay = async () => {
+      date.setDate(date.getDate() + 1);
+      await page.clock.setFixedTime(date);
+      await page.clock.runFor(350);
+    };
+    const holdDirection = async (key, milliseconds) => {
+      await page.keyboard.down(key);
+      try {
+        await page.clock.runFor(milliseconds);
+      } finally {
+        await page.keyboard.up(key);
+      }
+      await page.clock.runFor(350);
+    };
+
+    await expect(action).toContainText("和王五聊聊");
+    await advanceDay();
+    await expect(action).toContainText("查看流程图");
+    await expect(action).toBeEnabled();
+
+    await scene.focus();
+    await page.keyboard.press("e");
+    await expect(title).toBeVisible();
+    await expect(dialog.getByRole("listitem")).toHaveText([
+      "打开预约页", "找到「我要预约」 ？", "选一个时段",
+    ]);
+    await expect(dialog.getByText(/第一次来的人，会看到这个按钮吗？/)).toBeVisible();
+
+    const playerColor = [243, 155, 121, 255];
+    expect(await scenePixel(scene, 385, 382)).toEqual(playerColor);
+    await holdDirection("ArrowLeft", 350);
+    expect(await scenePixel(scene, 385, 382)).toEqual(playerColor);
+    await page.keyboard.press("Escape");
+    await expect(dialog).toBeHidden();
+
+    await scene.focus();
+    await holdDirection("ArrowRight", 220);
+    await expect(action).toContainText("和王五聊聊");
+    await holdDirection("ArrowLeft", 220);
+    await expect(action).toContainText("查看流程图");
+    await action.tap();
+    await expect(title).toBeVisible();
+    await dialog.getByRole("button", { name: "关闭流程图" }).tap();
+    await expect(dialog).toBeHidden();
+
+    await action.tap();
+    await advanceDay();
+    await expect(dialog).toBeHidden();
+    await expect(action).toContainText("和王五聊聊");
+
+    state.dailyChoices[0].choiceId = "angle-lamp";
+    await page.evaluate(({ key, state }) => {
+      localStorage.setItem(key, JSON.stringify({ generation: "alternate-flowchart-test", revision: 0, state }));
+    }, { key: STORAGE_KEY, state });
+    date.setDate(date.getDate() - 1);
+    await page.clock.setFixedTime(date);
+    await page.reload();
+    await expect(action).toContainText("和王五聊聊");
+    await expect(dialog).toBeHidden();
+  });
 });
 
 test("unlocks one resident's story and keeps it after affinity falls", async ({ page }) => {

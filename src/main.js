@@ -7,7 +7,7 @@ import {
   mergeMemories,
   returnGreeting,
 } from "../lib/memory.js";
-import { createWorld, nearestNPC, canMove } from "./world.js";
+import { createWorld, nearestSceneTarget, canMove, FLOWCHART } from "./world.js";
 import { consultMarkup, setupConsult } from "./consult.js";
 import { friendshipStories, hasFriendshipStory } from "./friendship.js";
 import {
@@ -45,9 +45,9 @@ document.querySelector("#app").innerHTML = `
       </div>
     </div>
   </details>
-  <canvas id="world" width="840" height="560" tabindex="0" aria-label="办公室游戏场景。使用WASD或方向键移动，靠近角色按E交谈。也可使用下方方向按钮。"></canvas>
+  <canvas id="world" width="840" height="560" tabindex="0" aria-label="办公室游戏场景。使用WASD或方向键移动，靠近后按E交谈或查看物件。也可使用下方方向按钮。"></canvas>
 </div>
-<div class="under-scene"><p><kbd>W A S D</kbd> / <kbd>↑ ↓ ← →</kbd> 移动 <span>·</span> <kbd>E</kbd> 交谈 <span>·</span> <kbd>Esc</kbd> 结束对话</p><span>进度保存在此浏览器</span></div>
+<div class="under-scene"><p><kbd>W A S D</kbd> / <kbd>↑ ↓ ← →</kbd> 移动 <span>·</span> <kbd>E</kbd> 交谈或查看 <span>·</span> <kbd>Esc</kbd> 关闭</p><span>进度保存在此浏览器</span></div>
 <div class="touch-pad" aria-label="移动控制"><button data-move="ArrowUp" aria-label="向上移动">↑</button><div><button data-move="ArrowLeft" aria-label="向左移动">←</button><button data-move="ArrowDown" aria-label="向下移动">↓</button><button data-move="ArrowRight" aria-label="向右移动">→</button></div></div>
 <section class="journal"><div class="section-title"><h2>小镇动态</h2><button id="export-log" class="quiet">导出记录</button></div><div id="logs" role="log" aria-live="polite"></div></section></section>
 <aside class="side-panel"><section id="residents-panel"><div class="section-title"><h2>办公室的伙伴</h2><span class="counter">03</span></div><p class="muted">每个人，都有自己的故事。</p><div id="residents"></div><div class="note"><span>小镇贴士</span><p>告诉伙伴你的称呼、兴趣或最近在做的事。下次见面，可以接着聊。</p></div></section>
@@ -79,6 +79,18 @@ document.querySelector("#app").innerHTML = `
 </section>
 </aside></main><footer><span>CYBER TOWN <span class="muted">/</span> 每一次交谈，都留下点什么。</span><span>慢一点，认识一个新朋友。</span></footer><div id="toast" role="status" hidden></div>
 ${consultMarkup}
+<dialog id="flowchart-dialog" aria-labelledby="flowchart-title">
+  <div class="section-title"><h2 id="flowchart-title">共用桌上的流程图</h2><button id="close-flowchart" type="button" class="quiet" aria-label="关闭流程图">关闭 ×</button></div>
+  <figure class="flowchart-paper">
+    <figcaption>李四的预约流程草稿</figcaption>
+    <ol>
+      <li>打开预约页</li>
+      <li>找到「我要预约」 <span class="flowchart-mark" aria-hidden="true">？</span></li>
+      <li>选一个时段</li>
+    </ol>
+    <p>李四在第二步旁画了个问号，写着「第一次来的人，会看到这个按钮吗？」</p>
+  </figure>
+</dialog>
 <dialog id="access-dialog" aria-labelledby="access-title">
   <div class="section-title"><h2 id="access-title">访问口令</h2><button id="close-access" type="button" class="quiet" aria-label="关闭访问口令">关闭 ×</button></div>
   <p>输入口令后可以和伙伴交谈，也可以使用三人会诊。</p>
@@ -219,6 +231,7 @@ function renderDailyBoard(day = dailyDay()) {
   boardDay = day;
   const lamp = dailyLampFollowUp(state.dailyChoices, day);
   world.setLamp(lamp?.placement ?? null);
+  if (lamp?.placement !== "writing-desk" && flowchartDialog.open) flowchartDialog.close();
   scene.setAttribute("aria-label", lamp ? `${sceneLabel}${lamp.description}` : sceneLabel);
   const today = resolveDailyChoice(state.dailyChoices.find((entry) => entry.day === day));
   const previous = resolveDailyChoice(state.dailyChoices.findLast((entry) => entry.day < day));
@@ -500,13 +513,32 @@ $("#cancel-memory-edit").onclick = () => {
 
 const scene = $("#world");
 const sceneLabel = scene.getAttribute("aria-label");
-const world = createWorld(scene, NPCS, player, openChat, queuePositionSave);
+const flowchartDialog = $("#flowchart-dialog");
+const world = createWorld(scene, NPCS, player, {
+  onInteract: interactNearby,
+  onTalk: openChat,
+  onMove: queuePositionSave,
+});
 function updateMovement() {
   world.setEnabled(
     !paused && !selected && !$("#settings-dialog").open &&
-      !$("#consult-dialog").open && !$("#access-dialog").open,
+      !$("#consult-dialog").open && !$("#access-dialog").open && !flowchartDialog.open,
   );
 }
+function sceneTarget(day) {
+  const lamp = dailyLampFollowUp(state.dailyChoices, day);
+  return nearestSceneTarget(player, NPCS, lamp?.placement === "writing-desk");
+}
+function interactNearby() {
+  if (selected) return;
+  const target = sceneTarget();
+  if (target === FLOWCHART) {
+    flowchartDialog.showModal();
+    updateMovement();
+  } else openChat(target);
+}
+$("#close-flowchart").onclick = () => flowchartDialog.close();
+flowchartDialog.addEventListener("close", updateMovement);
 setupConsult({
   request: (question, signal) => api("consult", { body: { question }, signal }),
   onToggle: updateMovement,
@@ -579,7 +611,7 @@ $("#starter").onclick = () => {
   input.focus();
 };
 $("#close-chat").onclick = closeChat;
-$("#interact").onclick = () => openChat(nearestNPC(state.player, NPCS));
+$("#interact").onclick = interactNearby;
 $("#pause").onclick = () => {
   paused = !paused;
   $("#pause").textContent = paused ? "继续移动" : "暂停移动";
@@ -904,23 +936,28 @@ $("#reset").onclick = async () => {
   }
 };
 function updateSceneStatus() {
-  const n = nearestNPC(state.player, NPCS);
-  $("#proximity").textContent = selected
-    ? `正在与${selected.name}交谈`
-    : n
-      ? n.id === "engineer" && state.residents.engineer.history.length === 0
-        ? "张三在旁边，正向你打招呼。"
-        : `${n.name}就在身边，打个招呼吧`
-      : "探索办公室，走近一位伙伴";
-  $("#interact").disabled = !!selected || !n;
-  $("#interact span").textContent = n ? `和${n.name}聊聊` : "开始交谈";
   const now = new Date();
+  const day = dailyDay(now);
+  if (day !== boardDay) renderDailyBoard(day);
+  const target = sceneTarget(day);
+  const atFlowchart = target === FLOWCHART;
+  let hint = "探索办公室，走近一位伙伴";
+  if (selected) hint = `正在与${selected.name}交谈`;
+  else if (atFlowchart) hint = "共用桌上有一张手画的流程图。";
+  else if (target?.id === "engineer" && state.residents.engineer.history.length === 0)
+    hint = "张三在旁边，正向你打招呼。";
+  else if (target) hint = `${target.name}就在身边，打个招呼吧`;
+  $("#proximity").textContent = hint;
+  const action = $("#interact");
+  action.disabled = !!selected || !target;
+  action.setAttribute("aria-haspopup", atFlowchart ? "dialog" : "false");
+  action.querySelector("span").textContent = atFlowchart
+    ? "查看流程图"
+    : target ? `和${target.name}聊聊` : "开始交谈";
   $("#clock").textContent = now.toLocaleTimeString("zh-CN", {
     hour: "2-digit",
     minute: "2-digit",
   });
-  const day = dailyDay(now);
-  if (day !== boardDay) renderDailyBoard(day);
 }
 updateSceneStatus();
 setInterval(updateSceneStatus, 300);

@@ -11,7 +11,7 @@ import {
   LEGACY_STORAGE_KEY,
 } from "../src/storage.js";
 import { dailyDay, dailyStory } from "../src/daily.js";
-import { canMove, nearestNPC, OBSTACLES } from "../src/world.js";
+import { canMove, FLOWCHART, nearestNPC, nearestSceneTarget, OBSTACLES } from "../src/world.js";
 import { NPCS } from "../lib/world.js";
 
 test("new saves and residents have independent histories", () => {
@@ -279,4 +279,18 @@ test("interaction chooses the closest NPC only within 82 pixels, without mutatin
   assert.equal(nearestNPC({ x: 0, y: 0 }, []), undefined);
   for (const npc of NPCS)
     assert.equal(nearestNPC({ x: npc.x, y: npc.y + 30 }, NPCS).id, npc.id);
+});
+
+test("scene actions select the available flowchart only in reach and ahead of a farther resident", () => {
+  const atDesk = { x: FLOWCHART.x, y: FLOWCHART.y - 40 };
+  const atLimit = { x: FLOWCHART.x, y: FLOWCHART.y - 62 };
+  const besideResident = { x: 420, y: 403 };
+  const besidePaper = { x: 397, y: 390 };
+  assert.equal(canMove(atDesk.x, atDesk.y), true);
+  assert.equal(nearestSceneTarget(atDesk, NPCS, false), undefined);
+  assert.equal(nearestSceneTarget(atLimit, NPCS, true), undefined);
+  assert.equal(nearestSceneTarget(atDesk, NPCS, true), FLOWCHART);
+  assert.equal(nearestNPC(besidePaper, NPCS).id, "designer");
+  assert.equal(nearestSceneTarget(besidePaper, NPCS, true), FLOWCHART);
+  assert.equal(nearestSceneTarget(besideResident, NPCS, true).id, "designer");
 });
