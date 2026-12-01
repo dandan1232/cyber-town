@@ -39,6 +39,7 @@ export function createWorld(canvas, npcs, player, interact, onMove) {
     reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
   let ambient = {};
   let focusId = null;
+  let lampPlacement = null;
   const rect = (x, y, w, h, c) => {
     ctx.fillStyle = c;
     ctx.fillRect(x, y, w, h);
@@ -71,6 +72,41 @@ export function createWorld(canvas, npcs, player, interact, onMove) {
     rect(x + 45, y + 18, 55, 8, "#e0d6b3");
     rect(x + w - 34, y + 8, 12, 13, "#e9d9b6");
     rect(x + w - 20, y + 10, 5, 7, "#b68767");
+  }
+  function lamp(x, y, lowered = false) {
+    const shadeY = y - (lowered ? 14 : 27);
+    rect(x - 2, shadeY + 4, 4, y - shadeY - 4, "#445f51");
+    rect(x, shadeY + 2, 9, 4, "#445f51");
+    rect(x + 8, shadeY, 10, 4, "#73908a");
+    rect(x + 6, shadeY + 4, 14, 5, "#73908a");
+    rect(x + 4, shadeY + 9, 18, 3, "#445f51");
+    rect(x + 7, shadeY + 12, 12, 2, "#ffe3a6");
+    rect(x - 9, y, 18, 4, "#445f51");
+    rect(x - 7, y, 14, 2, "#73908a");
+  }
+  function drawDeskLamp() {
+    const lowered = lampPlacement === "angle-lamp";
+    if (lowered) {
+      rect(639, 146, 13, 3, "#e8bd7d");
+      rect(637, 149, 18, 5, "#e8bd7d");
+      rect(609, 151, 12, 3, "#ffe3a6");
+    }
+    rect(642, 146, 16, 8, lowered ? "#ffe3a6" : "#d0ba91");
+    rect(649, 146, 1, 8, "#b69370");
+    if (lampPlacement === "writing-desk") {
+      // The paper sits beside the keyboard on the shared table.
+      rect(376, 356, 18, 13, "#aa835e");
+      rect(376, 354, 18, 13, "#f3e5be");
+      rect(378, 357, 5, 3, "#587963");
+      rect(383, 358, 4, 1, "#587963");
+      rect(386, 359, 1, 3, "#587963");
+      rect(385, 362, 6, 3, "#587963");
+      rect(479, 333, 2, 6, "#ae765b");
+      rect(483, 335, 2, 4, "#536d60");
+      lamp(364, 359);
+    } else {
+      lamp(628, 150, lowered);
+    }
   }
   function person(x, y, color, name, isPlayer = false) {
     const bob =
@@ -131,6 +167,7 @@ export function createWorld(canvas, npcs, player, interact, onMove) {
     rect(210, 270, 430, 28, "#869a7b");
     rect(210, 295, 430, 7, "#7f9274");
     for (const o of OBSTACLES.slice(0, 3)) desk(o.x, o.y, o.w);
+    drawDeskLamp();
     rect(55, 350, 95, 90, "#647f69");
     rect(48, 360, 108, 25, "#829c7c");
     rect(48, 400, 108, 25, "#829c7c");
@@ -232,6 +269,9 @@ export function createWorld(canvas, npcs, player, interact, onMove) {
     },
     setAmbient(v) {
       ambient = v;
+    },
+    setLamp(placement) {
+      lampPlacement = placement;
     },
     focus(id) {
       focusId = id;

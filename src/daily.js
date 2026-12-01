@@ -135,13 +135,15 @@ const stories = [
         id: "angle-lamp",
         label: "把灯压低，照向写字的一侧",
         result: "王五托住灯座，张三把屏幕转开一点。光落在本子上，屏幕里的亮斑也消失了。",
-        followUp: "王五用一小段纸胶带记下了调好的灯座位置，晚来的同事也能照着放。",
+        followUp: "窗边的台灯压低了，照着摊开的本子。王五在灯座旁贴了一小段纸胶带，标记调好的位置。",
+        lampFollowUp: { npcId: "designer", line: "胶带贴好了，灯照得到本子。" },
       },
       {
         id: "writing-desk",
         label: "把台灯移到共用写字桌",
         result: "李四把灯搬到小桌上，顺手留了几张空白便签。靠窗的屏幕旁只剩窗光。",
-        followUp: "李四看见共用桌上多了一张手画的流程图。张三给桌边留了个装铅笔的空杯。",
+        followUp: "台灯搬到了共用写字桌，照着一张手画的流程图。张三在桌边留了个装铅笔的杯子。",
+        lampFollowUp: { npcId: "product", line: "写字桌有灯了，来看看流程图。" },
       },
     ],
   },
@@ -161,6 +163,19 @@ export function resolveDailyChoice(entry) {
   const story = stories.find((item) => item.id === entry.storyId);
   const choice = story?.choices.find((item) => item.id === entry.choiceId);
   return choice ? { story, choice } : null;
+}
+
+export function dailyLampFollowUp(entries, day = dailyDay()) {
+  if (!Array.isArray(entries)) return null;
+  const yesterday = entries.find((entry) => entry?.day === day - 1);
+  const resolved = resolveDailyChoice(yesterday);
+  if (resolved?.story.id !== "desk-lamp") return null;
+  const { choice } = resolved;
+  return {
+    placement: choice.id,
+    description: choice.followUp,
+    ...choice.lampFollowUp,
+  };
 }
 
 export function normalizeDailyChoices(entries, throughDay = dailyDay() + 1) {

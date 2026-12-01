@@ -6,6 +6,7 @@ import ambient from "../../api/ambient.js";
 import chat from "../../api/chat.js";
 import consult from "../../api/consult.js";
 import status from "../../api/status.js";
+import { dailyDay, dailyStory } from "../../src/daily.js";
 
 const handlers = {
   "/api/ambient": ambient,
@@ -100,6 +101,49 @@ async function walkToResident(page, key, name) {
   await interact.click();
   await expect(page.getByRole("heading", { name, exact: true })).toBeVisible();
 }
+
+test("moves the lamp and adds a resident greeting on the next local date", async ({ page }) => {
+  const date = new Date(2026, 11, 1, 12);
+  while (dailyStory(dailyDay(date)).id !== "desk-lamp") date.setDate(date.getDate() + 1);
+  await page.clock.setFixedTime(date);
+  await page.goto(url);
+
+  const scene = page.locator("#world");
+  const board = page.locator("#daily-board summary");
+  const pixel = (x, y) => scene.evaluate((canvas, [px, py]) =>
+    Array.from(canvas.getContext("2d").getImageData(px, py, 1, 1).data), [x, y],
+  );
+  const lampColor = [68, 95, 81, 255];
+  const tableColor = [200, 160, 118, 255];
+  await expect.poll(() => pixel(628, 153)).toEqual(lampColor);
+  await board.click();
+  await page.getByRole("button", { name: "把台灯移到共用写字桌" }).click();
+  await expect(page.locator("#daily-result-label")).toContainText("把台灯移到共用写字桌");
+  expect(await pixel(628, 153)).toEqual(lampColor);
+
+  date.setDate(date.getDate() + 1);
+  await page.clock.setFixedTime(date);
+  await expect(scene).toHaveAttribute("aria-label", /台灯搬到了共用写字桌/);
+  await expect.poll(() => pixel(364, 362)).toEqual(lampColor);
+  expect(await pixel(628, 153)).toEqual(tableColor);
+  expect(await pixel(380, 358)).toEqual([88, 121, 99, 255]);
+
+  await board.click();
+  await scene.focus();
+  await walkToResident(page, "ArrowRight", "李四");
+  const followUp = page.getByText("写字桌有灯了，来看看流程图。", { exact: true });
+  await expect(followUp).toBeVisible();
+  await page.getByRole("button", { name: "结束对话" }).click();
+  await page.getByRole("button", { name: /和李四聊聊/ }).click();
+  await expect(followUp).toHaveCount(0);
+  await page.getByRole("button", { name: "结束对话" }).click();
+
+  date.setDate(date.getDate() + 1);
+  await page.clock.setFixedTime(date);
+  await expect(scene).not.toHaveAttribute("aria-label", /台灯搬到了共用写字桌/);
+  await expect.poll(() => pixel(628, 153)).toEqual(lampColor);
+  expect(await pixel(364, 362)).toEqual(tableColor);
+});
 
 test("keeps unsent drafts separate for each resident", async ({ page }) => {
   await page.goto(url);

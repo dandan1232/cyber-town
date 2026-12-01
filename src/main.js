@@ -11,6 +11,7 @@ import { createWorld, nearestNPC, canMove } from "./world.js";
 import { consultMarkup, setupConsult } from "./consult.js";
 import {
   dailyDay,
+  dailyLampFollowUp,
   dailyStory,
   normalizeDailyChoices,
   resolveDailyChoice,
@@ -212,6 +213,9 @@ function queuePositionSave() {
 
 function renderDailyBoard(day = dailyDay()) {
   boardDay = day;
+  const lamp = dailyLampFollowUp(state.dailyChoices, day);
+  world.setLamp(lamp?.placement ?? null);
+  scene.setAttribute("aria-label", lamp ? `${sceneLabel}${lamp.description}` : sceneLabel);
   const today = resolveDailyChoice(state.dailyChoices.find((entry) => entry.day === day));
   const previous = resolveDailyChoice(state.dailyChoices.findLast((entry) => entry.day < day));
   const story = today?.story ?? dailyStory(day);
@@ -351,6 +355,8 @@ function renderChat() {
     appendChatMessage("assistant", selected.greeting);
   for (const m of r.history) appendChatMessage(m.role, m.content);
   if (greeting) appendChatMessage("assistant", greeting);
+  const lamp = greetFromMemory && dailyLampFollowUp(state.dailyChoices);
+  if (lamp?.npcId === selected.id) appendChatMessage("assistant", lamp.line);
   $("#messages").scrollTop = $("#messages").scrollHeight;
   renderMemories(r.memories);
 }
@@ -482,7 +488,9 @@ $("#cancel-memory-edit").onclick = () => {
   $("#tab-memory").focus({ preventScroll: true });
 };
 
-const world = createWorld($("#world"), NPCS, player, openChat, queuePositionSave);
+const scene = $("#world");
+const sceneLabel = scene.getAttribute("aria-label");
+const world = createWorld(scene, NPCS, player, openChat, queuePositionSave);
 function updateMovement() {
   world.setEnabled(
     !paused && !selected && !$("#settings-dialog").open &&
