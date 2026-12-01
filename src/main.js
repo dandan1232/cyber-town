@@ -115,6 +115,7 @@ let selected = null,
 let accessRequired = false;
 let accessKey = "";
 let accessVerification = null;
+let statusPending = false;
 const greetedResidents = new Map();
 const chatDrafts = new Map();
 let greetFromMemory = false;
@@ -658,6 +659,8 @@ async function api(path, { body, signal, key = accessKey } = {}) {
     }
     throw new Error(data.error || "服务暂不可用，请稍后重试。");
   }
+  if (mode === "offline" && (path === "chat" || path === "consult"))
+    void connect();
   return data;
 }
 function displayStatus(status) {
@@ -669,14 +672,22 @@ function displayStatus(status) {
     mode === "ai" ? "对话由模型生成" : "规则回复，可体验移动、记忆和好感度";
   syncAccessEntry(Boolean(status.accessRequired));
 }
-async function connect() {
+function displayOffline() {
+  mode = "offline";
+  $("#mode").textContent = "服务未连接";
+  $("#mode").title = "连接恢复后会自动更新";
+}
+async function connect({ announceFailure = false } = {}) {
+  if (statusPending) return;
+  statusPending = true;
   try {
     displayStatus(await api("status", { key: "" }));
-    await refreshAmbient();
+    void refreshAmbient();
   } catch (error) {
-    mode = "offline";
-    $("#mode").textContent = "服务未连接";
-    toast(error.message);
+    displayOffline();
+    if (announceFailure) toast(error.message);
+  } finally {
+    statusPending = false;
   }
 }
 async function refreshAmbient() {
@@ -889,8 +900,12 @@ function updateSceneStatus() {
 updateSceneStatus();
 setInterval(updateSceneStatus, 300);
 setInterval(() => {
-  if (!document.hidden && mode !== "offline") refreshAmbient();
+  if (document.hidden) return;
+  if (mode === "offline") void connect();
+  else if (mode !== "connecting") void refreshAmbient();
 }, 300000);
+addEventListener("online", () => void connect());
+addEventListener("offline", displayOffline);
 addEventListener("storage", (event) => {
   if (storageProblem || (event.key !== STORAGE_KEY && event.key !== null)) return;
   try {
@@ -901,11 +916,12 @@ addEventListener("storage", (event) => {
 });
 document.addEventListener("visibilitychange", () => {
   if (document.hidden) savePosition();
+  else if (mode === "offline") void connect();
 });
 addEventListener("pagehide", savePosition);
 renderResidents();
 renderLogs();
-connect();
+void connect({ announceFailure: true });
 if (!navigator.locks && !storageProblem)
   storageProblem = "当前浏览器无法自动保存进度，请手动导出存档。";
 if (storageProblem) {
