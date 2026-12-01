@@ -116,6 +116,7 @@ let accessRequired = false;
 let accessKey = "";
 let accessVerification = null;
 const greetedResidents = new Map();
+const chatDrafts = new Map();
 let greetFromMemory = false;
 let editingMemory = null;
 let savingMemory = false;
@@ -509,6 +510,7 @@ function openChat(n) {
     return;
   }
   selected = n;
+  $("#message").value = chatDrafts.get(n.id) ?? "";
   const today = new Date().toDateString();
   greetFromMemory = greetedResidents.get(n.id) !== today;
   greetedResidents.set(n.id, today);
@@ -526,10 +528,12 @@ function openChat(n) {
   $(mobileChat.matches ? "#chat-name" : "#message").focus({ preventScroll: true });
 }
 function closeChat() {
+  if (!selected) return;
   if (busy) {
     toast("伙伴正在回复，请稍等。");
     return;
   }
+  chatDrafts.set(selected.id, $("#message").value);
   selected = null;
   closeMemoryEditor();
   world.focus(null);
@@ -776,6 +780,7 @@ $("#chat-form").onsubmit = async (e) => {
       };
     });
     lastPosition = { ...player };
+    chatDrafts.delete(npc.id);
     $("#message").value = "";
     $("#send-status").textContent =
       !persisted
