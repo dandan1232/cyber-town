@@ -124,6 +124,29 @@ test("cat view can hide, jump and tease without moving the human", async ({ page
   expect(await page.evaluate(key => JSON.parse(localStorage.getItem(key)).state.player, STORAGE_KEY)).toEqual(state.player);
 });
 
+test("garden saves rain watering and blooms offline on the rooftop", async ({ page }) => {
+  const start = new Date(2026, 11, 15, 10);
+  await page.clock.setFixedTime(start);
+  await page.goto(url);
+  await page.selectOption("#weather", "clear");
+  await page.click("#open-explore");
+  await page.click("#open-garden");
+  await page.click('[data-seed="daisy"]');
+  await expect(page.locator("#garden-status")).toContainText("等待浇水");
+  await page.click("#close-garden");
+  await page.selectOption("#weather", "rain");
+  await expect.poll(() => page.evaluate(key => JSON.parse(localStorage.getItem(key)).state.garden.plant.viaRain, STORAGE_KEY)).toBe(true);
+  await page.clock.setFixedTime(new Date(+start + 180000));
+  await page.reload();
+  await page.click("#change-room");
+  const scene = page.locator("#world");
+  const { width, height } = await scene.boundingBox();
+  await scene.click({ position: { x: width * 248 / 840, y: height * 290 / 560 } });
+  await expect(page.locator("#garden-status")).toContainText("白雏菊 · 开花了");
+  await page.click("[data-garden-action=harvest]");
+  await expect(page.locator("#garden-count")).toContainText("1/3");
+});
+
 test("starts a demo chat and remembers it after reload", async ({ page }) => {
   const introduction = "我叫小雨，我在做一个社区工具预约网页。";
   const thread = page.locator("#messages");

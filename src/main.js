@@ -1,5 +1,7 @@
 import "./style.css";
 import "./avatar.css";
+import "./garden.css";
+import { setupGarden, gardenMarkup, advanceGarden, needsRain } from "./garden.js";
 import { avatarMarkup, setupAvatar } from "./avatar.js";
 import "./coffee.css";
 import "./focus.css";
@@ -12,7 +14,7 @@ import { coffeeMarkup, setupCoffee } from "./coffee.js";
 import { daylightAt } from "./daylight.js";
 import { weatherAt, weatherNames } from "./weather.js";
 import { createRoutine } from "./routine.js";
-import { roofTarget, ROOF_EXIT, ROOF_START, ROOF_GUEST, ROOF_VIEW } from "./rooftop.js";
+import { roofTarget, ROOF_EXIT, ROOF_START, ROOF_GUEST, ROOF_VIEW, GARDEN } from "./rooftop.js";
 import { BROWSER_SAVE_VERSION, NPCS, relationship } from "../lib/world.js";
 import {
   identifyMemories,
@@ -124,10 +126,12 @@ ${focusMarkup}
 ${lettersMarkup}
 ${photoMarkup}
 ${avatarMarkup}
+${gardenMarkup}
 <dialog id="explore-dialog" aria-labelledby="explore-title">
   <div class="section-title"><h2 id="explore-title">探索小镇</h2><button class="quiet">关闭 ×</button></div>
   <div id="explore-grid">
     <button id="open-avatar">我的形象<small>昵称、发型和衣服</small></button>
+    <button id="open-garden">天台花箱<small>播种、浇水和收花</small></button>
     <button id="open-cat">橘猫视角<small>钻桌底、踩键盘</small></button>
   </div>
 </dialog>
@@ -233,10 +237,13 @@ function syncSave(next) {
     $("#cat-puzzle").close();
     $("#letters-dialog").close();
     $("#avatar-dialog").close();
+    $("#garden-dialog").close();
   }
   currentSave = next;
   state = { ...next.state, player };
   world.setAvatar(state.avatar);
+  world.setGarden(state.garden);
+  garden.render();
   if (contentChanged) {
     renderLogs();
     renderResidents();
@@ -645,6 +652,7 @@ function petCat() {
 }
 const world = createWorld(scene, people, player, {
   avatar: state.avatar,
+  garden: state.garden,
   onInteract: interactNearby,
   onTalk: openChat,
   onMove: queuePositionSave,
@@ -721,6 +729,29 @@ $("#open-photo").onclick = () => {
   openPhoto();
 };
 $("#change-room").onclick = changeRoom;
+function currentWeather() {
+  const value = $("#weather").value;
+  return value === "auto" ? weatherAt(new Date()) : value;
+}
+function tendGarden(action) {
+  const weather = currentWeather();
+  return updateTown(latest => {
+    const garden = advanceGarden(latest.garden, action, weather);
+    return garden === latest.garden ? latest : { ...latest, garden };
+  });
+}
+let watering = false;
+const garden = setupGarden({
+  read: () => ({ garden: state.garden, weather: currentWeather() }),
+  save: tendGarden,
+  onToggle: updateMovement,
+});
+shortcut("#open-garden", () => {
+  if (focusing) return toast("暂停专注后，就能去天台种花了。");
+  if (playing) setCatView(false);
+  if (!roof) changeRoom();
+  garden.open();
+});
 const skyDialog = $("#sky-dialog");
 skyDialog.querySelector("button").onclick = () => skyDialog.close();
 skyDialog.addEventListener("close", updateMovement);
@@ -757,6 +788,7 @@ function interactNearby(target = sceneTarget()) {
     return;
   }
   if (target === ROOF_EXIT) return changeRoom();
+  if (target === GARDEN) return garden.open();
   if (target === ROOF_VIEW) return lookThroughScope();
   if (target === COFFEE) return openCoffee();
   if (cat && target === cat) return petCat();
@@ -1200,6 +1232,9 @@ function updateSceneStatus() {
   } else if (target === ROOF_EXIT) {
     hint = "门后就是办公室。";
     label = "下楼";
+  } else if (target === GARDEN) {
+    hint = "天台的花箱里，今天长出了什么？";
+    label = "照看花箱";
   } else if (target === ROOF_VIEW) {
     hint = "远处的钟楼清晰可见。";
     label = "看风景";
@@ -1223,14 +1258,21 @@ function updateSceneStatus() {
   $("#proximity").textContent = hint;
   const action = $("#interact");
   action.disabled = !!selected || (!focusing && !target);
-  action.setAttribute("aria-haspopup", focusing || [FLOWCHART, NOTICE_WALL, COFFEE, ROOF_VIEW].includes(target) ? "dialog" : "false");
+  action.setAttribute("aria-haspopup", focusing || [FLOWCHART, NOTICE_WALL, COFFEE, ROOF_VIEW, GARDEN].includes(target) ? "dialog" : "false");
   action.querySelector("span").textContent = label;
   const phase = daylightAt(now);
   const auto = weatherAt(now);
   const weather = $("#weather");
   const forecast = `自动 · ${weatherNames[auto]}`;
   if (weather.options[0].textContent !== forecast) weather.options[0].textContent = forecast;
-  world.setDaylight(phase, weather.value === "auto" ? auto : weather.value);
+  const sky = weather.value === "auto" ? auto : weather.value;
+  world.setDaylight(phase, sky);
+  if (!watering && needsRain(state.garden, sky)) {
+    watering = true;
+    void tendGarden({ type: "rain", plantedAt: state.garden.plant.plantedAt })
+      .catch(error => toast(error.message))
+      .finally(() => { watering = false; });
+  }
   $("#daylight").textContent = phase.label;
   $("#clock time").textContent = now.toLocaleTimeString("zh-CN", {
     hour: "2-digit",

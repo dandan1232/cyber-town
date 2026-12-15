@@ -2,9 +2,10 @@ export const ROOF_START = { x: 276, y: 402 };
 export const ROOF_EXIT = { x: 100, y: 390 };
 export const ROOF_GUEST = { x: 550, y: 350 };
 export const ROOF_VIEW = { x: 420, y: 294 };
+export const GARDEN = { x: 248, y: 300 };
 
 export function roofTarget({ player, guest }) {
-  for (const spot of [ROOF_EXIT, ROOF_VIEW, guest]) {
+  for (const spot of [ROOF_EXIT, ROOF_VIEW, GARDEN, guest]) {
     const distance = Math.hypot(spot.x - player.x, spot.y - player.y);
     if (distance < (spot === guest ? 82 : 65)) return spot;
   }
@@ -202,7 +203,6 @@ function paintBackdrop(ctx, label, weather) {
     }
     rect(x - 1, y - 15, width + 2, 4, snow ? trim : "#d59366");
   }
-  planter(103, 154, 42);
   planter(353, 155, 48);
   planter(15, 246, 54);
   planter(350, 252, 55);

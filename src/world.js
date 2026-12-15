@@ -2,7 +2,8 @@ import { drawOfficeCat } from "./cat-art.js";
 import { canCatMove, catPlayTarget, jumpCat } from "./cat-play.js";
 import { daylightAt, drawDaylight } from "./daylight.js";
 import { precipitation, weatherLine } from "./weather.js";
-import { canWalkRoof, drawRooftop, roofTarget, ROOF_EXIT, ROOF_VIEW } from "./rooftop.js";
+import { canWalkRoof, drawRooftop, roofTarget, ROOF_EXIT, ROOF_VIEW, GARDEN } from "./rooftop.js";
+import { drawGarden } from "./garden.js";
 
 export const WIDTH = 840,
   HEIGHT = 560;
@@ -73,7 +74,7 @@ export function nearestSceneTarget(player, npcs, hasFlowchart, cat) {
   return target;
 }
 
-export function createWorld(canvas, npcs, player, { avatar, onInteract, onTalk, onMove, onTick }) {
+export function createWorld(canvas, npcs, player, { avatar, garden, onInteract, onTalk, onMove, onTick }) {
   const ctx = canvas.getContext("2d");
   const keys = new Set();
   let last = 0,
@@ -239,6 +240,7 @@ export function createWorld(canvas, npcs, player, { avatar, onInteract, onTalk, 
   function drawBackground(t) {
     if (roof) {
       drawRooftop(ctx, phase, weather, t, reduced);
+      drawGarden(ctx, garden);
       precipitation(ctx, weather, t, reduced, WIDTH, HEIGHT);
       return;
     }
@@ -334,6 +336,7 @@ export function createWorld(canvas, npcs, player, { avatar, onInteract, onTalk, 
       ctx.setLineDash([5, 5]);
       if (nearby === ROOF_EXIT) ctx.strokeRect(57, 284, 86, 114);
       else if (nearby === ROOF_VIEW) ctx.strokeRect(389, 235, 62, 65);
+      else if (nearby === GARDEN) ctx.strokeRect(201, 248, 94, 67);
       else if (nearby === NOTICE_WALL) ctx.strokeRect(359, 8, 122, 70);
       else if (nearby === COFFEE) ctx.strokeRect(675, 314, 120, 111);
       else if (nearby === cat) ctx.strokeRect(cat.x - 24, cat.y - 40, 48, 45);
@@ -418,6 +421,7 @@ export function createWorld(canvas, npcs, player, { avatar, onInteract, onTalk, 
       y = ((e.clientY - r.top) * 560) / r.height;
     if (roof) {
       if (x >= 55 && x <= 145 && y >= 275 && y <= 400) return onInteract(ROOF_EXIT);
+      if (x >= 202 && x <= 294 && y >= 235 && y <= 316) return onInteract(GARDEN);
       if (x >= 378 && x <= 460 && y >= 225 && y <= 312) return onInteract(ROOF_VIEW);
       if (Math.hypot(roof.guest.x - x, roof.guest.y - 18 - y) < 42) onTalk(roof.guest);
       return;
@@ -437,6 +441,9 @@ export function createWorld(canvas, npcs, player, { avatar, onInteract, onTalk, 
       target.drawImage(canvas, 24, 24);
       drawVisitors(frame);
       return { place: roof ? "楼顶天台" : "共享办公室", weather, daylight: phase.label, cat, avatar };
+    },
+    setGarden(next) {
+      garden = next;
     },
     setAvatar(next) {
       avatar = next;
