@@ -572,6 +572,21 @@ test("a greeting survives a trip upstairs mid-walk and can be answered after mov
   expect(requests).toBe(1);
 });
 
+test("the mobile activity menu fits both the original and after-work entries", async ({ page }) => {
+  await page.setViewportSize({ width:360, height:770 });
+  await page.goto(url);
+  await page.click("#open-explore");
+  const menu = page.locator("#explore-dialog");
+  await expect(menu.locator("#explore-grid button")).toHaveCount(15);
+  expect(await menu.evaluate(el => el.scrollHeight <= el.clientHeight + 1 && el.scrollWidth <= el.clientWidth)).toBe(true);
+  await page.setViewportSize({ width:320, height:568 });
+  await page.click("#open-memoir");
+  await expect(page.locator("#memoir-dialog")).toBeVisible();
+  await page.click("#close-memoir");
+  await page.click("#settings");
+  await expect(page.locator("#settings-dialog")).toContainText("公寓合影");
+});
+
 test("starts a demo chat and remembers it after reload", async ({ page }) => {
   const introduction = "我叫小雨，我在做一个社区工具预约网页。";
   const thread = page.locator("#messages");

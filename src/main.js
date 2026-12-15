@@ -193,7 +193,7 @@ ${exploreMarkup}
     <div class="form-footer"><span id="access-status" role="status"></span><button id="access-submit" type="submit">解锁</button></div>
   </form>
 </dialog>
-<dialog id="settings-dialog"><div class="section-title"><h2>设置与存档</h2><button id="close-settings" class="quiet" aria-label="关闭设置">关闭 ×</button></div><p>形象、私聊、记忆、好感度、谜题、小事、花箱、成就、图鉴和隐藏楼层保存在当前浏览器。导出存档可备份这些进度。群聊仅在本页保留，番茄钟单独记录。</p><div class="setting-row"><h3>我的小镇存档</h3><button id="export-save">导出存档</button><label class="file-label" for="import-save">导入存档</label><input id="import-save" type="file" accept="application/json,.json"><p id="import-status" aria-live="polite"></p></div><button id="reset" class="danger">重置此浏览器的小镇</button></dialog>`;
+<dialog id="settings-dialog"><div class="section-title"><h2>设置与存档</h2><button id="close-settings" class="quiet" aria-label="关闭设置">关闭 ×</button></div><p>导出存档会包含私聊、记忆和游玩进度，包括公寓合影、回礼、纸飞机、调查结局与乐队节拍。请妥善保管。群聊仅留在本页，番茄钟单独记录。导入后需重新开启主动问候。</p><div class="setting-row"><h3>我的小镇存档</h3><button id="export-save">导出存档</button><label class="file-label" for="import-save">导入存档</label><input id="import-save" type="file" accept="application/json,.json"><p id="import-status" aria-live="polite"></p></div><button id="reset" class="danger">重置此浏览器的小镇</button></dialog>`;
 
 const $ = (s) => document.querySelector(s);
 const mobileChat = matchMedia("(max-width: 740px)");
@@ -1466,7 +1466,7 @@ $("#import-save").onchange = async (e) => {
   }
 };
 $("#reset").onclick = async () => {
-  if (confirm("确定清除本浏览器的小镇进度和番茄钟记录吗？形象、私聊、记忆、好感度、谜题、小事、花箱、成就、图鉴和隐藏楼层都将重置。")) {
+  if (confirm("确定清除本浏览器的小镇进度和番茄钟记录吗？私聊、记忆、公寓合影和所有玩法进度都会清除，主动问候也会关闭。")) {
     try {
       await replaceProgress(freshState(), true);
     } catch {

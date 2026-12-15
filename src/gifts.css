@@ -9,10 +9,3 @@
 #gift-status { color: #ffce92; line-height: 1.6; }
 #keepsakes details { background: #ece0be; color: #354638; padding: 10px 14px; margin-top: 5px; border-radius: 4px; }
 #keepsakes summary { cursor: pointer; }
-#explore-dialog { overscroll-behavior: contain; padding-top: 0; }
-#explore-dialog .section-title { position: sticky; top: 0; z-index: 2; background: #20382f; padding-top: 12px; padding-bottom: 6px; }
-#explore-grid { margin-top: 8px; }
-@media (min-width: 610px) {
-  #explore-dialog { max-width: 610px; }
-  #explore-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-}
