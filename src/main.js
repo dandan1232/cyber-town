@@ -5,6 +5,8 @@ import "./garden.css";
 import "./elevator.css";
 import "./group.css";
 import "./books.css";
+import "./plane.css";
+import { setupPlane, planeMarkup, advancePlane, hasPlaneReply } from "./plane.js";
 import "./shop.css";
 import { setupShop, shopMarkup, shopTarget, shopGuest, canWalkShop, drawShop, SHOP_START, SHOP_EXIT, SHOP_CLERK, SHOP_GUEST } from "./shop.js";
 import "./home.css";
@@ -144,6 +146,7 @@ ${elevatorMarkup}
 ${groupMarkup}
 ${achievementsMarkup}
 ${collectionMarkup}
+${planeMarkup}
 ${shopMarkup}
 ${homeMarkup}
 ${giftsMarkup}
@@ -253,6 +256,7 @@ function syncSave(next) {
     $("#letters-dialog").close();
     $("#avatar-dialog").close();
     $("#garden-dialog").close();
+    $("#plane-dialog").close();
     $("#gifts-dialog").close();
     home.leave();
     $("#shop-dialog").close();
@@ -276,6 +280,7 @@ function syncSave(next) {
     achievements.render();
     collection.render();
     gifts.render();
+    plane.render();
     if (!replaced) {
       const before = earned(previous);
       const badge = earned(state).find(item => !before.includes(item));
@@ -910,6 +915,24 @@ function openGarden() {
   garden.open();
 }
 shortcut("#open-garden", openGarden);
+const plane = setupPlane({
+  read: () => ({ plane: state.plane, day: dailyDay(), weather: currentWeather() }),
+  onToggle: updateMovement,
+  save: action => updateTown(latest => {
+    const plane = advancePlane(latest.plane, action, dailyDay(), currentWeather());
+    return plane === latest.plane ? latest : { ...latest, plane };
+  }),
+});
+function openPlane() {
+  if (focusing) return toast("暂停专注后，就能去天台放纸飞机了。");
+  if (!roof) visitFloor("roof");
+  plane.open();
+}
+shortcut("#open-plane", openPlane);
+$("#letter-plane").onclick = () => {
+  $("#letters-dialog").close();
+  openPlane();
+};
 const gifts = setupGifts({
   read: () => state.gifts,
   onToggle: updateMovement,
@@ -1487,6 +1510,13 @@ function updateSceneStatus() {
 const letters = setupLetters({
   onToggle: updateMovement,
   onCount(count) {
+    const reply = hasPlaneReply(state.plane, dailyDay());
+    $("#letter-plane").textContent = reply ? "纸飞机有新回信 →" : "天台纸飞机 →";
+    $("#open-plane small").textContent = reply ? "有一封新回信" : "借风寄出问候";
+    if (reply) {
+      count++;
+      $("#letters-empty").hidden = true;
+    }
     $("#unread").textContent = count ? ` ${count}` : "";
   },
   onRead(id, at) {
@@ -1525,7 +1555,7 @@ const focusTimer = setupFocus({
     if (active !== focusing) {
       focusing = active;
       if (active) {
-        for (const id of ["elevator", "cinema", "garden", "sky", "shop"]) $("#" + id + "-dialog").close();
+        for (const id of ["elevator", "cinema", "garden", "sky", "shop", "plane"]) $("#" + id + "-dialog").close();
         if ((roof || playing || room) && !selected) changeRoom();
       }
       world.setWorking(active);

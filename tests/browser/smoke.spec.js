@@ -388,6 +388,28 @@ test("night shop serves warm milk and its window seat changes with the clock", a
   await expect(page.locator("#room-name")).toHaveText("共享办公室");
 });
 
+test("a paper plane flies from the roof and delivers an unread reply the next morning", async ({ page }) => {
+  await page.clock.setFixedTime(new Date(2026, 11, 15, 16));
+  await page.goto(url);
+  await page.click("#open-explore");
+  await page.click("#open-plane");
+  await expect(page.locator("#room-name")).toHaveText("楼顶天台");
+  await page.focus("#plane-angle");
+  await page.keyboard.press("ArrowRight");
+  await page.click("#plane-send");
+  await expect(page.locator("#plane-status")).toContainText("明天");
+  await page.click("#close-plane");
+  await expect(page.locator("#unread")).toHaveText("");
+  await page.clock.setFixedTime(new Date(2026, 11, 16, 8));
+  await page.reload();
+  await expect(page.locator("#unread")).toHaveText("1");
+  await page.click("#open-letters");
+  await page.click("#letter-plane");
+  await page.click("#plane-read");
+  await expect(page.locator("#plane-letter")).toContainText("回信");
+  await expect(page.locator("#unread")).toHaveText("");
+});
+
 test("starts a demo chat and remembers it after reload", async ({ page }) => {
   const introduction = "我叫小雨，我在做一个社区工具预约网页。";
   const thread = page.locator("#messages");

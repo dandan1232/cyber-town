@@ -19,6 +19,8 @@ const activities = [
     '<path fill="#f1b778" d="M1 5h10v6H1z"/><path fill="#b65c4e" d="M0 5h2V3h2V1h4v2h2v2h2v1H0z"/><path fill="#576372" d="M3 7h3v4H3z"/><path fill="#ffefb5" d="M7 7h3v2H7z"/>'],
   ["shop", "深夜便利店", "找小灯吃宵夜",
     '<path fill="#abcddd" d="M1 4h10v7H1z"/><path fill="#b95854" d="M0 1h12v4H0z"/><path fill="#ffe8b2" d="M2 1h2v4H2zm4 0h2v4H6zm4 0h2v4h-2z"/><path fill="#376263" d="M2 6h4v4H2zm5 0h3v5H7z"/>'],
+  ["plane", "天台纸飞机", "借风寄出问候",
+    '<path fill="#fce6af" d="M0 5h2V4h2V3h2V2h3V1h3v3h-1v3h-1v3H7V9H4V8H2V7H0z"/><path fill="#80acc1" d="M3 7h2V6h2V5h2V4h1v2H8v1H7v2H6v2H4V8H3z"/>'],
 ];
 
 export const exploreMarkup = `

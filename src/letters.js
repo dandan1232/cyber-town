@@ -52,6 +52,7 @@ export const lettersMarkup = `
     <button type="button" class="quiet" id="close-letters" aria-label="关闭留言" autofocus>关闭 ×</button>
   </div>
   <div class="letters-body">
+    <button type="button" id="letter-plane" class="room-action">天台纸飞机 →</button>
     <p id="letters-empty">信箱还空着。今天找位同事聊两句，明天再来看看吧。</p>
     ${NPCS.map((npc) => `
       <details data-letter="${npc.id}" style="--resident-color:${npc.color}" hidden>
