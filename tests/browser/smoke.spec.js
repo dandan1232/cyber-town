@@ -307,6 +307,31 @@ test("starting focus elsewhere closes a stale elevator and credits the actual ov
   await expect(page.locator("#achievements-dialog")).toContainText("最后一盏灯");
 });
 
+test("flowers can be given only once and a return gift arrives tomorrow", async ({ page }) => {
+  const state = freshState();
+  state.garden.harvested = ["tulip"];
+  await page.addInitScript(({ state, key }) => {
+    if (!localStorage.getItem(key)) localStorage.setItem(key, JSON.stringify({ state, revision:0, generation:"gifts" }));
+  }, { state, key: STORAGE_KEY });
+  await page.clock.setFixedTime(new Date(2026, 11, 15, 12));
+  await page.goto(url);
+  await page.click("#open-explore");
+  await page.click("#open-gifts");
+  const button = page.locator("[data-gift=designer]");
+  await button.click();
+  await expect(button).toHaveText("明天收礼");
+  await expect(page.locator("[data-bouquet=tulip]")).toContainText("× 0");
+  await page.clock.setFixedTime(new Date(2026, 11, 16, 9));
+  await expect(button).toHaveText("拆回礼");
+  await button.click();
+  await expect(page.locator("#keepsakes")).toContainText("晚霞色卡");
+  await page.reload();
+  await page.click("#open-explore");
+  await page.click("#open-gifts");
+  await expect(button).toBeDisabled();
+  await expect(page.locator("#keepsakes")).toContainText("晚霞色卡");
+});
+
 test("starts a demo chat and remembers it after reload", async ({ page }) => {
   const introduction = "我叫小雨，我在做一个社区工具预约网页。";
   const thread = page.locator("#messages");

@@ -1,0 +1,18 @@
+#gifts-dialog { max-width: 450px; padding: clamp(14px, 4vw, 24px); }
+#bouquets { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+#bouquets button { background: #365345; color: #fce3b1; font-size: 13px; padding: 10px 2px; }
+#bouquets [aria-pressed=true] { outline: 2px solid #fac276; background: #4b5f43; }
+#bouquets canvas { display: block; width: 39px; margin: 0 auto 6px; image-rendering: pixelated; }
+#gift-people > div { display: flex; align-items: center; gap: 8px; padding: 8px 0; border-top: 1px solid #49614d; }
+#gift-people button { margin-left: auto; min-height: 44px; }
+#gift-people .pixel-face { flex-shrink: 0; }
+#gift-status { color: #ffce92; line-height: 1.6; }
+#keepsakes details { background: #ece0be; color: #354638; padding: 10px 14px; margin-top: 5px; border-radius: 4px; }
+#keepsakes summary { cursor: pointer; }
+#explore-dialog { overscroll-behavior: contain; padding-top: 0; }
+#explore-dialog .section-title { position: sticky; top: 0; z-index: 2; background: #20382f; padding-top: 12px; padding-bottom: 6px; }
+#explore-grid { margin-top: 8px; }
+@media (min-width: 610px) {
+  #explore-dialog { max-width: 610px; }
+  #explore-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}

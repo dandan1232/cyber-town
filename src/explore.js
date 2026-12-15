@@ -13,6 +13,8 @@ const activities = [
     '<path fill="#7cb5d3" d="M1 2h10v9H1z"/><path fill="#ffe5ae" d="M2 1h3v1h1v8H5V9H2zm5 1h3v7H7z"/><path fill="#cd795a" d="M7 1h1v5H7z"/>'],
   ["group", "同事群聊", "一起聊，随时接话",
     '<path fill="#efa787" d="M5 5h7v6h-1v1h-1v-1H5z"/><path fill="#fbebc3" d="M0 1h10v7H3v1H1V8H0z"/><path fill="#40594d" d="M2 4h1v1H2zm2 0h1v1H4zm2 0h1v1H6z"/>'],
+  ["gifts", "花束与回礼", "把花送给同事",
+    '<path fill="#d68568" d="M1 5h10v6H1z"/><path fill="#f5c773" d="M0 4h12v2H0zM5 4h2v7H5zM2 1h2v1h2v2H3V3H2zm6 0h2v2H9v1H6V2h2z"/>'],
 ];
 
 export const exploreMarkup = `

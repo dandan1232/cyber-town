@@ -80,7 +80,7 @@ function rect(ctx, x, y, width, height, color) {
   ctx.fillRect(x, y, width, height);
 }
 
-function flower(ctx, id, x, y) {
+export function flower(ctx, id, x, y) {
   const { colors, petals } = flowers[id];
   petals.forEach((row, j) => {
     for (let i = 0; i < row.length; i++) {

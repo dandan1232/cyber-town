@@ -5,6 +5,8 @@ import "./garden.css";
 import "./elevator.css";
 import "./group.css";
 import "./books.css";
+import "./gifts.css";
+import { addBouquet, advanceGifts, setupGifts, giftsMarkup } from "./gifts.js";
 import { collectionMarkup, setupCollection } from "./collection.js";
 import { achievementsMarkup, earned, isLateShift, setupAchievements } from "./achievements.js";
 import { groupMarkup, setupGroup } from "./group.js";
@@ -138,6 +140,7 @@ ${elevatorMarkup}
 ${groupMarkup}
 ${achievementsMarkup}
 ${collectionMarkup}
+${giftsMarkup}
 ${exploreMarkup}
 <dialog id="sky-dialog" aria-labelledby="sky-heading">
   <div class="section-title">
@@ -244,6 +247,7 @@ function syncSave(next) {
     $("#letters-dialog").close();
     $("#avatar-dialog").close();
     $("#garden-dialog").close();
+    $("#gifts-dialog").close();
     $("#elevator-dialog").close();
     $("#cinema-dialog").close();
     group.reset();
@@ -261,6 +265,7 @@ function syncSave(next) {
   if (contentChanged) {
     achievements.render();
     collection.render();
+    gifts.render();
     if (!replaced) {
       const before = earned(previous);
       const badge = earned(state).find(item => !before.includes(item));
@@ -346,6 +351,7 @@ let cat = null;
 let playing = null;
 function renderDailyBoard(day = dailyDay()) {
   if (day !== boardDay) letters.render(state.residents, day);
+  if (day !== boardDay) gifts.render();
   boardDay = day;
   const lamp = dailyLampFollowUp(state.dailyChoices, day);
   world.setLamp(lamp?.placement ?? null);
@@ -805,7 +811,9 @@ function tendGarden(action) {
   const weather = currentWeather();
   return updateTown(latest => {
     const garden = advanceGarden(latest.garden, action, weather);
-    return garden === latest.garden ? latest : { ...latest, garden };
+    if (garden === latest.garden) return latest;
+    const gifts = action.type === "harvest" ? addBouquet(latest.gifts, latest.garden.plant.id) : latest.gifts;
+    return { ...latest, garden, gifts };
   });
 }
 let watering = false;
@@ -814,11 +822,27 @@ const garden = setupGarden({
   save: tendGarden,
   onToggle: updateMovement,
 });
-shortcut("#open-garden", () => {
+function openGarden() {
   if (focusing) return toast("暂停专注后，就能去天台种花了。");
   if (!roof) visitFloor("roof");
   garden.open();
+}
+shortcut("#open-garden", openGarden);
+const gifts = setupGifts({
+  read: () => state.gifts,
+  onToggle: updateMovement,
+  onPlant: openGarden,
+  async save(action) {
+    let changed = false;
+    const persisted = await updateTown(latest => {
+      const gifts = advanceGifts(latest.gifts, action, dailyDay());
+      changed = gifts !== latest.gifts;
+      return changed ? { ...latest, gifts } : latest;
+    });
+    return { changed, persisted };
+  },
 });
+shortcut("#open-gifts", gifts.open);
 const skyDialog = $("#sky-dialog");
 skyDialog.querySelector("button").onclick = () => skyDialog.close();
 skyDialog.addEventListener("close", updateMovement);
