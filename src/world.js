@@ -1,7 +1,26 @@
+import { drawOfficeCat } from "./cat-art.js";
+
 export const WIDTH = 840,
   HEIGHT = 560;
 export const FLOWCHART = { x: 385, y: 360 };
 export const NOTICE_WALL = { x: 420, y: 72 };
+const catSpots = [
+  { x: 172, y: 151, place: "张三的桌上", pose: "sit", resident: "engineer", line: "用爪子按了一下回车键。" },
+  { x: 674, y: 151, place: "李四的桌上", pose: "sleep", resident: "product", line: "往本子上又挪了两厘米。" },
+  { x: 488, y: 361, place: "王五面前的共用桌上", pose: "sit", resident: "designer", line: "用尾巴尖扫了扫你的手心。" },
+  { x: 103, y: 398, place: "休息区的沙发上", pose: "sleep", line: "翻了个身，给你让出半张沙发。" },
+];
+
+export function officeCat({ name, joinedDay }, day) {
+  if (!name) return null;
+  const first = ["回车", "饭团", "周五"].indexOf(name);
+  const elapsed = day - (joinedDay ?? 0);
+  // Each pair of days visits opposite groups of desks. Reloading never rerolls the spot.
+  const pair = Math.floor(elapsed / 2);
+  const offset = pair === 0 ? 0 : (Math.imul(pair, 0x9e3779b1) >>> 31) * 2;
+  const index = (first + (elapsed & 1) + offset) % catSpots.length;
+  return { ...catSpots[index], name };
+}
 export const OBSTACLES = [
   { x: 150, y: 120, w: 190, h: 48 },
   { x: 505, y: 120, w: 190, h: 48 },
@@ -33,19 +52,23 @@ export function nearestNPC(player, npcs) {
     .find((n) => Math.hypot(n.x - player.x, n.y - player.y) < 82);
 }
 
-export function nearestSceneTarget(player, npcs, hasFlowchart) {
-  const npc = nearestNPC(player, npcs);
+export function nearestSceneTarget(player, npcs, hasFlowchart, cat) {
+  let target = nearestNPC(player, npcs);
   if (Math.hypot(player.x - NOTICE_WALL.x, player.y - NOTICE_WALL.y) < 74)
     return NOTICE_WALL;
-  if (hasFlowchart) {
-    const distance = Math.hypot(FLOWCHART.x - player.x, FLOWCHART.y - player.y);
-    if (distance < 62 && (!npc || distance < Math.hypot(npc.x - player.x, npc.y - player.y)))
-      return FLOWCHART;
+  let best = target ? Math.hypot(target.x - player.x, target.y - player.y) : Infinity;
+  for (const item of [hasFlowchart && FLOWCHART, cat]) {
+    if (!item) continue;
+    const distance = Math.hypot(item.x - player.x, item.y - player.y);
+    if (distance < 62 && distance < best) {
+      best = distance;
+      target = item;
+    }
   }
-  return npc;
+  return target;
 }
 
-export function createWorld(canvas, npcs, player, { onInteract, onTalk, onMove, onPuzzle }) {
+export function createWorld(canvas, npcs, player, { onInteract, onTalk, onMove, onPuzzle, onPet }) {
   const ctx = canvas.getContext("2d");
   const keys = new Set();
   let last = 0,
@@ -55,6 +78,8 @@ export function createWorld(canvas, npcs, player, { onInteract, onTalk, onMove, 
   let ambient = {};
   let focusId = null;
   let lampPlacement = null;
+  let cat = null;
+  let happyUntil = 0;
   const rect = (x, y, w, h, c) => {
     ctx.fillStyle = c;
     ctx.fillRect(x, y, w, h);
@@ -219,12 +244,14 @@ export function createWorld(canvas, npcs, player, { onInteract, onTalk, onMove, 
     plant(70, 493);
     text("休 息 区", 102, 474, "#445f4b", 13);
     text("咖 啡 角", 735, 445, "#445f4b", 13);
-    const nearby = nearestSceneTarget(player, npcs, lampPlacement === "writing-desk");
+    if (cat) drawOfficeCat(ctx, cat.x, cat.y, t < happyUntil ? "happy" : cat.pose);
+    const nearby = nearestSceneTarget(player, npcs, lampPlacement === "writing-desk", cat);
     if (nearby) {
       ctx.strokeStyle = "#f9e6ba";
       ctx.lineWidth = 2;
       ctx.setLineDash([5, 5]);
       if (nearby === NOTICE_WALL) ctx.strokeRect(359, 8, 122, 70);
+      else if (nearby === cat) ctx.strokeRect(cat.x - 24, cat.y - 40, 48, 45);
       else if (nearby === FLOWCHART) ctx.strokeRect(nearby.x - 13, nearby.y - 10, 26, 21);
       else ctx.strokeRect(nearby.x - 27, nearby.y - 52, 54, 66);
       ctx.setLineDash([]);
@@ -245,8 +272,12 @@ export function createWorld(canvas, npcs, player, { onInteract, onTalk, onMove, 
           "今天也有新鲜事发生。"
         ).slice(0, 19);
         const w = Math.min(280, words.length * 13 + 24);
-        rect(n.x - w / 2, n.y - 93, w, 28, "#f5edce");
-        text(words, n.x, n.y - 74, "#334c41", 12);
+        let left = n.x - w / 2;
+        if (cat?.resident === n.id) {
+          left = cat.x < n.x ? Math.max(left, cat.x + 26) : Math.min(left, cat.x - 26 - w);
+        }
+        rect(left, n.y - 93, w, 28, "#f5edce");
+        text(words, left + w / 2, n.y - 74, "#334c41", 12);
         rect(n.x - 3, n.y - 65, 6, 5, "#f5edce");
       }
     }
@@ -295,6 +326,7 @@ export function createWorld(canvas, npcs, player, { onInteract, onTalk, onMove, 
     const x = ((e.clientX - r.left) * 840) / r.width,
       y = ((e.clientY - r.top) * 560) / r.height;
     if (x >= 355 && x <= 485 && y < 84) return onPuzzle();
+    if (cat && Math.hypot(cat.x - x, cat.y - 18 - y) < 38) return onPet();
     const n = npcs.find((n) => Math.hypot(n.x - x, n.y - y) < 45);
     if (n) onTalk(n);
   });
@@ -310,6 +342,13 @@ export function createWorld(canvas, npcs, player, { onInteract, onTalk, onMove, 
     },
     setLamp(placement) {
       lampPlacement = placement;
+    },
+    setCat(next) {
+      cat = next;
+      happyUntil = 0;
+    },
+    pet() {
+      happyUntil = frame + 2400;
     },
     focus(id) {
       focusId = id;

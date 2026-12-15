@@ -151,6 +151,36 @@ test("the notice wall keeps clues across tabs, gives hints and saves one ending"
   await expect(page.locator("#logs")).toContainText("给橘猫取名「回车」");
 });
 
+test("the office cat reacts to taps and E and relocates at midnight", async ({ page }) => {
+  const date = new Date(2026, 11, 15, 12);
+  await page.clock.setFixedTime(date);
+  const state = freshState();
+  state.catPuzzle = {
+    asked: ["engineer", "product", "designer"], solved: true, name: "回车", joinedDay: dailyDay(date),
+  };
+  state.player = { x: 172, y: 195 };
+  await page.addInitScript(({ key, state }) => {
+    if (!localStorage.getItem(key))
+      localStorage.setItem(key, JSON.stringify({ generation: "cat", revision: 0, state }));
+  }, { key: STORAGE_KEY, state });
+  await page.goto(url);
+  const scene = page.locator("#world");
+  await expect(scene).toHaveAttribute("aria-label", /回车今天在张三的桌上/);
+  await expect(page.locator("#interact")).toContainText("摸摸回车");
+  await scene.focus();
+  await page.keyboard.press("e");
+  await expect(page.locator("#toast")).toContainText("回车蹭了蹭你");
+  await expect.poll(() => scenePixel(scene, 184, 116)).toEqual([245, 113, 88, 255]);
+  date.setDate(date.getDate() + 1);
+  await page.clock.setFixedTime(date);
+  await expect(scene).toHaveAttribute("aria-label", /回车今天在李四的桌上/);
+  const { width, height } = await scene.boundingBox();
+  await scene.click({ position: { x: width * 674 / 840, y: height * 133 / 560 } });
+  await expect(page.locator("#toast")).toContainText("本子");
+  await page.reload();
+  await expect(scene).toHaveAttribute("aria-label", /回车今天在李四的桌上/);
+});
+
 test("moves the lamp and adds a resident greeting on the next local date", async ({ page }) => {
   const date = deskLampDate();
   await page.clock.setFixedTime(date);

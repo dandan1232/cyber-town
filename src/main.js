@@ -7,7 +7,7 @@ import {
   mergeMemories,
   returnGreeting,
 } from "../lib/memory.js";
-import { createWorld, nearestSceneTarget, canMove, FLOWCHART, NOTICE_WALL } from "./world.js";
+import { createWorld, nearestSceneTarget, canMove, officeCat, FLOWCHART, NOTICE_WALL } from "./world.js";
 import { advancePuzzle, puzzleMarkup, setupPuzzle } from "./cat-puzzle.js";
 import { consultMarkup, setupConsult } from "./consult.js";
 import { friendshipStories, hasFriendshipStory } from "./friendship.js";
@@ -183,7 +183,7 @@ function syncSave(next) {
     renderChat();
   }
   if (dailyChanged && !contentChanged) renderLogs();
-  if (dailyChanged) renderDailyBoard();
+  if (dailyChanged || puzzleChanged) renderDailyBoard();
   if (puzzleChanged) puzzle.render();
 }
 
@@ -238,12 +238,17 @@ function queuePositionSave() {
   }
 }
 
+let cat = null;
 function renderDailyBoard(day = dailyDay()) {
   boardDay = day;
   const lamp = dailyLampFollowUp(state.dailyChoices, day);
   world.setLamp(lamp?.placement ?? null);
+  cat = officeCat(state.catPuzzle, day);
+  world.setCat(cat);
+  const catHint = cat ? `${cat.name}今天在${cat.place}，点它或走近按 E 摸摸它。` : "";
+  $("#cat-location").textContent = catHint;
   if (lamp?.placement !== "writing-desk" && flowchartDialog.open) flowchartDialog.close();
-  scene.setAttribute("aria-label", lamp ? `${sceneLabel}${lamp.description}` : sceneLabel);
+  scene.setAttribute("aria-label", sceneLabel + (lamp?.description ?? "") + catHint);
   const today = resolveDailyChoice(state.dailyChoices.find((entry) => entry.day === day));
   const previous = resolveDailyChoice(state.dailyChoices.findLast((entry) => entry.day < day));
   const story = today?.story ?? dailyStory(day);
@@ -550,22 +555,29 @@ function openPuzzle() {
   puzzle.open();
 }
 $("#open-puzzle").onclick = openPuzzle;
+function petCat() {
+  if (selected || !cat) return;
+  world.pet();
+  toast(`${cat.name}蹭了蹭你，${cat.line}`);
+}
 const world = createWorld(scene, NPCS, player, {
   onInteract: interactNearby,
   onTalk: openChat,
   onMove: queuePositionSave,
   onPuzzle: openPuzzle,
+  onPet: petCat,
 });
 function updateMovement() {
   world.setEnabled(!paused && !selected && !document.querySelector("dialog[open]"));
 }
 function sceneTarget(day) {
   const lamp = dailyLampFollowUp(state.dailyChoices, day);
-  return nearestSceneTarget(player, NPCS, lamp?.placement === "writing-desk");
+  return nearestSceneTarget(player, NPCS, lamp?.placement === "writing-desk", cat);
 }
 function interactNearby() {
   if (selected) return;
   const target = sceneTarget();
+  if (cat && target === cat) return petCat();
   if (target === NOTICE_WALL) return openPuzzle();
   if (target === FLOWCHART) {
     flowchartDialog.showModal();
@@ -977,8 +989,10 @@ function updateSceneStatus() {
   const target = sceneTarget(day);
   const atFlowchart = target === FLOWCHART;
   const atWall = target === NOTICE_WALL;
+  const atCat = cat && target === cat;
   let hint = "探索办公室，走近一位伙伴";
   if (selected) hint = `正在与${selected.name}交谈`;
+  else if (atCat) hint = `${cat.name}${cat.pose === "sleep" ? "正打着小呼噜" : "正朝你摇尾巴"}。`;
   else if (atWall) hint = state.catPuzzle.name ? "便签墙上挂着橘猫的工牌。" : "谁把便签墙上的猫画完了？";
   else if (atFlowchart) hint = "共用桌上有一张手画的流程图。";
   else if (target?.id === "engineer" && state.residents.engineer.history.length === 0)
@@ -988,7 +1002,7 @@ function updateSceneStatus() {
   const action = $("#interact");
   action.disabled = !!selected || !target;
   action.setAttribute("aria-haspopup", atFlowchart || atWall ? "dialog" : "false");
-  action.querySelector("span").textContent = atWall ? "查看便签墙" : atFlowchart
+  action.querySelector("span").textContent = atCat ? `摸摸${cat.name}` : atWall ? "查看便签墙" : atFlowchart
     ? "查看流程图"
     : target ? `和${target.name}聊聊` : "开始交谈";
   $("#clock").textContent = now.toLocaleTimeString("zh-CN", {

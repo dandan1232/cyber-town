@@ -50,6 +50,7 @@ export const puzzleMarkup = `
   <canvas width="280" height="82" role="img" aria-label="便签上的橘猫翘着尾巴，长着六根胡子，胸前挂着工牌。"></canvas>
   <div class="puzzle-content">
     <p id="puzzle-lead"></p>
+    <p id="cat-location"></p>
     <div id="witnesses" aria-live="polite">${NPCS.map(n => `
       <button type="button" data-ask="${n.id}" style="--resident-color:${n.color}">
         <span class="pixel-face" aria-hidden="true"></span>
@@ -83,7 +84,7 @@ export function setupPuzzle({ read, save, onToggle }) {
     $("#puzzle-lead").textContent = name ? endings[name] : solved
       ? "猜对了！王五先画尾巴，张三添了胡子，最后李四才挂上工牌。他把笔递给你。"
       : "昨晚墙上还只有半只猫。今早，尾巴、胡子和工牌都齐了。三人各添了一样，谁画了最后一笔？";
-    $("#witnesses").hidden = solved && !name;
+    $("#witnesses").hidden = solved;
     for (const n of NPCS) {
       const row = $(`[data-ask="${n.id}"]`);
       row.disabled = asked.includes(n.id);

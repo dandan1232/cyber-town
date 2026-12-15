@@ -781,6 +781,7 @@ dialog::backdrop {
   zoom: 0.65;
 }
 #cat-puzzle #puzzle-prompt,
+#cat-puzzle #cat-location:not(:empty),
 #cat-puzzle #puzzle-notice:not(:empty) {
   margin-top: 12px;
   color: #ffc49d;
