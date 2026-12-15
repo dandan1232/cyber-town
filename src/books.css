@@ -1,0 +1,21 @@
+.town-book { max-width: 468px; padding: 0 18px 18px; overscroll-behavior: contain; }
+.town-book .section-title {
+  position: sticky; top: 0; padding-block: 12px; background: #20382f;
+  border-bottom: 1px solid #476054; z-index: 1;
+}
+.town-book button { min-height: 44px; }
+.book-count { color: #ffcf91; font-size: 14px; }
+.book-pages { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.book-pages li {
+  display: flex; align-items: center; gap: 12px; padding: 12px; font-size: 14px;
+  color: #c0d1c1; border: 1px dashed #536b5d; border-radius: 5px;
+}
+.book-pages li > span {
+  font: bold 20px/36px monospace; min-width: 36px; background: #173027;
+  text-align: center; color: #96ae9f; border-radius: 4px;
+}
+.book-pages p { color: #bbcebd; font-size: 13px; line-height: 1.6; margin: 3px 0 0; }
+.book-pages .found { background: #304d3f; border: 1px solid #5c795e; color: #ffe0a7; }
+.book-pages .found > span { color: #ffce7b; background: #514535; }
+.book-pages .found p { color: #e5e7d4; }
+#open-explore.has-new::after { content: ""; display: inline-block; width: 6px; height: 6px; background: #ffcc7b; border-radius: 50%; vertical-align: top; }

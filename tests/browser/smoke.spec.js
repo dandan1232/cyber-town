@@ -222,6 +222,31 @@ test("group chat retries after unlocking and keeps only its own recent context i
   await expect(page.locator("#group-message")).toHaveValue("");
 });
 
+test("hidden achievements reveal only earned titles and survive a reload", async ({ page }) => {
+  const date = new Date(2026, 11, 15, 12);
+  await page.clock.setFixedTime(date);
+  const state = freshState();
+  state.catPuzzle = { asked: ["engineer", "product", "designer"], solved: true, name: "回车", joinedDay: dailyDay(date) };
+  state.player = { x: 172, y: 195 };
+  await page.addInitScript(({ key, state }) => {
+    if (!localStorage.getItem(key)) localStorage.setItem(key, JSON.stringify({ generation: "badges", revision: 0, state }));
+  }, { key: STORAGE_KEY, state });
+  await page.goto(url);
+  await page.locator("#world").focus();
+  for (let i = 0; i < 3; i++) await page.keyboard.press("e");
+  await page.selectOption("#weather", "storm");
+  await page.click("#change-room");
+  await expect(page.locator("#open-achievements small")).toContainText("2 /");
+  await page.reload();
+  await page.click("#open-explore");
+  await page.click("#open-achievements");
+  const panel = page.locator("#achievements-dialog");
+  await expect(panel).toContainText("雨中登顶");
+  await expect(panel).toContainText("呼噜发动机");
+  await expect(panel).not.toContainText("最后一盏灯");
+  await expect(panel.locator(".found")).toHaveCount(2);
+});
+
 test("starts a demo chat and remembers it after reload", async ({ page }) => {
   const introduction = "我叫小雨，我在做一个社区工具预约网页。";
   const thread = page.locator("#messages");

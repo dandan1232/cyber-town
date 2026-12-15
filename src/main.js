@@ -3,6 +3,8 @@ import "./avatar.css";
 import "./garden.css";
 import "./elevator.css";
 import "./group.css";
+import "./books.css";
+import { achievementsMarkup, earned, isLateShift, setupAchievements } from "./achievements.js";
 import { groupMarkup, setupGroup } from "./group.js";
 import { elevatorMarkup, setupElevator, secretTarget, SECRET_START, SECRET_EXIT } from "./elevator.js";
 import { setupGarden, gardenMarkup, advanceGarden, needsRain } from "./garden.js";
@@ -133,10 +135,12 @@ ${avatarMarkup}
 ${gardenMarkup}
 ${elevatorMarkup}
 ${groupMarkup}
+${achievementsMarkup}
 <dialog id="explore-dialog" aria-labelledby="explore-title">
   <div class="section-title"><h2 id="explore-title">探索小镇</h2><button class="quiet">关闭 ×</button></div>
   <div id="explore-grid">
     <button id="open-avatar">我的形象<small>昵称、发型和衣服</small></button>
+    <button id="open-achievements">隐藏成就<small>看看线索</small></button>
     <button id="open-group">同事群聊<small>一起聊，随时接话</small></button>
     <button id="open-elevator">神秘电梯<small>楼层之间有颗星</small></button>
     <button id="open-garden">天台花箱<small>播种、浇水和收花</small></button>
@@ -227,6 +231,7 @@ function toast(message) {
 class SaveConflict extends Error {}
 
 function syncSave(next) {
+  const previous = state;
   const replaced = next.generation !== currentSave.generation;
   const contentChanged = replaced || next.revision !== currentSave.revision;
   const dailyChanged =
@@ -250,6 +255,9 @@ function syncSave(next) {
     $("#elevator-dialog").close();
     $("#cinema-dialog").close();
     group.reset();
+    $("#achievements-dialog").close();
+    $("#open-explore").classList.remove("has-new");
+    petCount = 0;
   }
   currentSave = next;
   state = { ...next.state, player };
@@ -258,6 +266,16 @@ function syncSave(next) {
   world.setGarden(state.garden);
   garden.render();
   if (contentChanged) {
+    achievements.render();
+    if (!replaced) {
+      const before = earned(previous);
+      const badge = earned(state).find(item => !before.includes(item));
+      if (badge) {
+        $("#open-explore").classList.add("has-new");
+        if ($("#toast").hidden && !document.querySelector("dialog[open]"))
+          toast("解锁成就 · " + badge[1]);
+      }
+    }
     renderLogs();
     renderResidents();
     renderChat();
@@ -666,8 +684,13 @@ function openPuzzle() {
 }
 $("#open-puzzle").onclick = openPuzzle;
 const openCoffee = setupCoffee(updateMovement);
+let petCount = 0, lastPet = 0;
 function petCat() {
   if (selected || !cat) return;
+  const now = performance.now();
+  petCount = now - lastPet <= 5000 ? petCount + 1 : 1;
+  lastPet = now;
+  if (petCount >= 3) unlock("pet");
   world.pet();
   toast(`${cat.name}蹭了蹭你，${cat.line}`);
 }
@@ -692,6 +715,16 @@ function shortcut(id, action) {
     explore.close();
     action();
   };
+}
+const achievements = setupAchievements({ read: () => state, onToggle: updateMovement });
+shortcut("#open-achievements", () => {
+  $("#open-explore").classList.remove("has-new");
+  achievements.open();
+});
+function unlock(id) {
+  if (state.badges.includes(id)) return;
+  void updateTown(latest => latest.badges.includes(id) ? latest :
+    { ...latest, badges: [...latest.badges, id] }).catch(error => toast(error.message));
 }
 shortcut("#open-avatar", setupAvatar({
   read: () => state.avatar,
@@ -734,6 +767,7 @@ function visitFloor(floor) {
   if (playing) setCatView(false);
   if (!roof && !secret) savePosition();
   roof = floor === "roof" ? rooftopVisit(dailyDay()) : null;
+  if (roof && ["rain", "storm"].includes(currentWeather())) unlock("rain");
   secret = floor === "secret" ? { ...SECRET_START } : null;
   world.setFloor(roof, secret);
   $("#room-name").textContent = secret ? "星空放映室" : roof ? "楼顶天台" : "共享办公室";
@@ -814,6 +848,7 @@ function interactNearby(target = sceneTarget()) {
   if (focusing) return focusTimer.open();
   if (playing) {
     world.catAction(target);
+    if (target.desk) unlock("trick");
     if (target.speaker) toast(`${target.speaker.name}说「${target.line}」`);
     else if (!target.drop) toast(`${cat.name}拖长声音，喵——`);
     updateSceneStatus();
@@ -1362,6 +1397,7 @@ const focusTimer = setupFocus({
   onChange({ active, label, invite }) {
     $("#open-focus").textContent = label;
     $("#open-focus").classList.toggle("timing", active || !!invite);
+    if (invite && focusing && isLateShift(new Date())) unlock("night");
     if (active !== focusing) {
       focusing = active;
       if (active && (roof || playing || secret) && !selected) changeRoom();
