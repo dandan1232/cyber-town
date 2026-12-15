@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { advancePuzzle, normalizePuzzle } from "../src/cat-puzzle.js";
-import { freshState, validateState } from "../src/storage.js";
+import { freshState, mergePuzzleClues, validateState } from "../src/storage.js";
 import { NOTICE_WALL, canMove, nearestSceneTarget, officeCat } from "../src/world.js";
 import { NPCS } from "../lib/world.js";
 
@@ -36,6 +36,20 @@ test("older saves, incomplete clues and malformed cat data cannot skip the puzzl
 test("the cat drawing can be reached from the aisle under the windows", () => {
   assert.equal(nearestSceneTarget({ x: 420, y: 112 }, NPCS, false), NOTICE_WALL);
   assert.equal(nearestSceneTarget({ x: 420, y: 175 }, NPCS, false), undefined);
+});
+
+test("concurrent snapshots combine clues once and never transfer them to a replacement save", () => {
+  const snapshot = (ask) => ({
+    generation: "first", revision: 1,
+    state: { ...freshState(), catPuzzle: advancePuzzle(normalizePuzzle(), { ask }) },
+  });
+  const a = snapshot("engineer"), b = snapshot("designer");
+  const both = mergePuzzleClues(a, b);
+  assert.deepEqual(both.state.catPuzzle.asked, ["engineer", "designer"]);
+  assert.deepEqual(both, mergePuzzleClues(b, a));
+  assert.equal(mergePuzzleClues(both, a), both);
+  const reset = { generation: "new", revision: 0, state: freshState() };
+  assert.equal(mergePuzzleClues(reset, both), reset);
 });
 
 test("a named cat changes places daily without blocking the flowchart or residents", () => {

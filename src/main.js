@@ -21,6 +21,7 @@ import {
 import {
   freshState,
   readSave,
+  mergePuzzleClues,
   updateSave,
   validateState,
   needsSaveMigration,
@@ -1022,7 +1023,17 @@ addEventListener("offline", displayOffline);
 addEventListener("storage", (event) => {
   if (storageProblem || (event.key !== STORAGE_KEY && event.key !== null)) return;
   try {
-    syncSave(readSave(localStorage));
+    const stored = readSave(localStorage);
+    if (event.newValue) {
+      const incoming = JSON.parse(event.newValue);
+      const local = currentSave;
+      const reconcile = (latest) => mergePuzzleClues(mergePuzzleClues(latest, local), incoming);
+      if (reconcile(stored) !== stored) {
+        void writeProgress(reconcile);
+        return;
+      }
+    }
+    syncSave(stored);
   } catch {
     toast("其他页面的存档无法读取。当前进度可以导出备份。");
   }

@@ -101,6 +101,20 @@ export function readSave(storage) {
   return { ...save, state: validateState(save.state) };
 }
 
+// Two renderers can briefly read different localStorage snapshots even with Web Locks.
+// Clues only accumulate until import/reset changes the generation.
+export function mergePuzzleClues(save, incoming) {
+  if (save.generation !== incoming?.generation) return save;
+  const current = save.state.catPuzzle;
+  const seen = normalizePuzzle(incoming.state?.catPuzzle);
+  if (!seen.asked.some(id => !current.asked.includes(id))) return save;
+  const catPuzzle = normalizePuzzle({ ...current, asked: [...current.asked, ...seen.asked] });
+  return {
+    ...save, revision: save.revision + 1,
+    state: { ...save.state, catPuzzle },
+  };
+}
+
 export function updateSave(storage, locks, update, { replace = false } = {}) {
   if (!locks) throw new Error("浏览器不支持安全保存");
   return locks.request(STORAGE_KEY, async () => {
