@@ -1,4 +1,5 @@
 import { drawOfficeCat } from "./cat-art.js";
+import { canCatMove, catPlayTarget, jumpCat } from "./cat-play.js";
 import { daylightAt, drawDaylight } from "./daylight.js";
 import { precipitation, weatherLine } from "./weather.js";
 import { canWalkRoof, drawRooftop, roofTarget, ROOF_EXIT, ROOF_VIEW } from "./rooftop.js";
@@ -87,6 +88,8 @@ export function createWorld(canvas, npcs, player, { avatar, onInteract, onTalk, 
   let roof = null;
   let working = false;
   let cat = null;
+  let playing = null, trick = null, jump = null;
+  const catWalk = (x, y) => canCatMove(x, y, OBSTACLES);
   let happyUntil = 0;
   const rect = (x, y, w, h, c) => {
     ctx.fillStyle = c;
@@ -218,11 +221,16 @@ export function createWorld(canvas, npcs, player, { avatar, onInteract, onTalk, 
       const len = Math.hypot(dx, dy) || 1;
       dx = (dx / len) * 150 * dt;
       dy = (dy / len) * 150 * dt;
-      const pos = roof?.player ?? player;
-      const walkable = roof ? canWalkRoof : canMove;
+      const pos = playing ?? roof?.player ?? player;
+      const walkable = playing ? catWalk : roof ? canWalkRoof : canMove;
       if (walkable(pos.x + dx, pos.y)) pos.x += dx;
       if (walkable(pos.x, pos.y + dy)) pos.y += dy;
-      if (!roof && (dx || dy)) onMove();
+      if (playing?.perch) {
+        const d = playing.perch;
+        if (pos.x < d.x || pos.x > d.x + d.w || pos.y < d.y || pos.y > d.y + d.h)
+          playing.perch = null;
+      }
+      if (!playing && !roof && (dx || dy)) onMove();
     }
     drawBackground(t);
     drawVisitors(t);
@@ -295,10 +303,24 @@ export function createWorld(canvas, npcs, player, { avatar, onInteract, onTalk, 
     text(avatar.name + " · 专注中", 214, 211, "#203c2f", 13);
     text(avatar.name + " · 专注中", 213, 210, "#fff5cd", 13);
   }
+  function drawPlayableCat(t) {
+    const { x, y } = playing;
+    const target = catPlayTarget(playing, OBSTACLES, npcs);
+    const flight = jump && !reduced ? Math.max(0, 1 - (t - jump.at) / 320) : 0;
+    const bob = !reduced && keys.size ? Math.abs(Math.sin(t / 85)) * 3 : 0;
+    const top = y - bob + (flight ? (jump.y - y) * flight - Math.sin(flight * Math.PI) * 33 : 0);
+    if (!flight && target.under) {
+      rect(x - 14, y - 12, 28, 14, "#493f34");
+      for (const off of [-8, 3]) rect(x + off, y - 9, 5, 4, "#ffe5a0");
+    } else {
+      drawOfficeCat(ctx, x, top, t < happyUntil ? "happy" : "sit");
+    }
+    text("▼", x, top - (target.under && !flight ? 16 : 46), "#ffeea9", 16);
+  }
   function drawVisitors(t) {
     const present = roof ? [roof.guest] : npcs;
     const visiting = working && !reduced && Math.floor(t / 30000) % 2 === 0;
-    if (!roof && cat) drawOfficeCat(ctx, visiting ? 309 : cat.x, visiting ? 148 : cat.y,
+    if (!playing && !roof && cat) drawOfficeCat(ctx, visiting ? 309 : cat.x, visiting ? 148 : cat.y,
       t < happyUntil ? "happy" : visiting ? "sleep" : cat.pose);
     if (working && !roof) {
       drawWorking(t);
@@ -306,7 +328,7 @@ export function createWorld(canvas, npcs, player, { avatar, onInteract, onTalk, 
       return;
     }
     const nearby = roof ? roofTarget(roof) : nearestSceneTarget(player, npcs, lampPlacement === "writing-desk", cat);
-    if (nearby) {
+    if (!playing && nearby) {
       ctx.strokeStyle = "#f9e6ba";
       ctx.lineWidth = 2;
       ctx.setLineDash([5, 5]);
@@ -321,15 +343,17 @@ export function createWorld(canvas, npcs, player, { avatar, onInteract, onTalk, 
     }
     for (const n of [
       ...present,
-      { ...(roof?.player ?? player), color: avatar.color, name: avatar.name, player: true },
+      { ...(roof?.player ?? player), color: avatar.color, name: avatar.name, player: !playing },
     ].sort((a, b) => a.y - b.y))
       person(n.x, n.y, n.color || "#83abb1", n.name, n.player);
+    const reaction = playing && trick && t < happyUntil ? trick : null;
     for (const n of present) {
-      if (
+      if (reaction ? n === reaction.speaker : (
         n.id === focusId ||
         (!focusId && Math.floor(t / 5000) % present.length === present.indexOf(n))
-      ) {
+      )) {
         const words = (
+          reaction?.line ||
           n.line ||
           ((roof || Math.floor(t / 15000) % 2 === 0) && weatherLine(weather, npcs.findIndex(p => p.id === n.id), phase)) ||
           ambient?.[n.id] ||
@@ -338,7 +362,7 @@ export function createWorld(canvas, npcs, player, { avatar, onInteract, onTalk, 
         ).slice(0, 19);
         const w = Math.min(280, words.length * 13 + 24);
         let left = n.x - w / 2;
-        if (!roof && cat && Math.abs(cat.y - (n.y - 70)) < 45) {
+        if (!playing && !roof && cat && Math.abs(cat.y - (n.y - 70)) < 45) {
           left = cat.x < n.x ? Math.max(left, cat.x + 26) : Math.min(left, cat.x - 26 - w);
         }
         left = Math.min(WIDTH - w - 6, Math.max(6, left));
@@ -347,6 +371,7 @@ export function createWorld(canvas, npcs, player, { avatar, onInteract, onTalk, 
         rect(n.x - 3, n.y - 65, 6, 5, "#f5edce");
       }
     }
+    if (playing) drawPlayableCat(t);
   }
   addEventListener("keydown", (e) => {
     const active = document.activeElement;
@@ -387,7 +412,7 @@ export function createWorld(canvas, npcs, player, { avatar, onInteract, onTalk, 
   addEventListener("blur", () => keys.clear());
   canvas.addEventListener("click", (e) => {
     canvas.focus();
-    if (working) return onInteract();
+    if (working || playing) return onInteract();
     const r = canvas.getBoundingClientRect();
     const x = ((e.clientX - r.left) * 840) / r.width,
       y = ((e.clientY - r.top) * 560) / r.height;
@@ -438,6 +463,17 @@ export function createWorld(canvas, npcs, player, { avatar, onInteract, onTalk, 
     setDaylight(next, nextWeather) {
       phase = next;
       weather = nextWeather;
+    },
+    playCat(pos) {
+      playing = pos;
+      focusId = trick = jump = null;
+      keys.clear();
+    },
+    catAction(target) {
+      jump = { at: frame, y: playing.y };
+      jumpCat(playing, target);
+      trick = target;
+      happyUntil = frame + 3000;
     },
     setCat(next) {
       cat = next;

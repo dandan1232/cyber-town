@@ -97,6 +97,33 @@ test("avatar choices persist across reload and appear in photos", async ({ page 
   await expect(page.locator("#photo-dialog canvas")).toHaveAttribute("aria-label", /小松/);
 });
 
+test("cat view can hide, jump and tease without moving the human", async ({ page }) => {
+  const state = freshState();
+  state.catPuzzle = { asked: ["engineer", "product", "designer"], solved: true, name: "饭团", joinedDay: dailyDay() };
+  state.player = { x: 172, y: 195 };
+  await page.addInitScript(({ key, state }) => {
+    localStorage.setItem(key, JSON.stringify({ generation: "play", revision: 0, state }));
+  }, { key: STORAGE_KEY, state });
+  const start = new Date();
+  await page.clock.install({ time: start });
+  await page.clock.pauseAt(new Date(+start + 1000));
+  await page.goto(url);
+  await page.click("#open-explore");
+  await page.click("#open-cat");
+  await expect(page.locator("#room-name")).toHaveText("橘猫视角");
+  await page.keyboard.down("w");
+  await page.clock.runFor(340);
+  await expect(page.locator("#proximity")).toContainText("藏在桌底");
+  await page.keyboard.up("w");
+  await page.keyboard.press("e");
+  await expect(page.locator("#toast")).toContainText("张三");
+  await expect(page.locator("#interact")).toContainText("跳下来");
+  await page.click("#interact");
+  await page.keyboard.press("Escape");
+  await expect(page.locator("#room-name")).toHaveText("共享办公室");
+  expect(await page.evaluate(key => JSON.parse(localStorage.getItem(key)).state.player, STORAGE_KEY)).toEqual(state.player);
+});
+
 test("starts a demo chat and remembers it after reload", async ({ page }) => {
   const introduction = "我叫小雨，我在做一个社区工具预约网页。";
   const thread = page.locator("#messages");

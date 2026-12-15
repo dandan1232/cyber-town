@@ -23,6 +23,8 @@ import {
 } from "../lib/memory.js";
 import { createWorld, nearestSceneTarget, canMove, officeCat, FLOWCHART, NOTICE_WALL, COFFEE } from "./world.js";
 import { advancePuzzle, puzzleMarkup, setupPuzzle } from "./cat-puzzle.js";
+import { OBSTACLES } from "./world.js";
+import { catPlayTarget } from "./cat-play.js";
 import { consultMarkup, setupConsult } from "./consult.js";
 import { friendshipStories, hasFriendshipStory } from "./friendship.js";
 import {
@@ -126,6 +128,7 @@ ${avatarMarkup}
   <div class="section-title"><h2 id="explore-title">探索小镇</h2><button class="quiet">关闭 ×</button></div>
   <div id="explore-grid">
     <button id="open-avatar">我的形象<small>昵称、发型和衣服</small></button>
+    <button id="open-cat">橘猫视角<small>钻桌底、踩键盘</small></button>
   </div>
 </dialog>
 <dialog id="sky-dialog" aria-labelledby="sky-heading">
@@ -307,6 +310,7 @@ function queuePositionSave() {
 }
 
 let cat = null;
+let playing = null;
 function renderDailyBoard(day = dailyDay()) {
   if (day !== boardDay) letters.render(state.residents, day);
   boardDay = day;
@@ -316,9 +320,11 @@ function renderDailyBoard(day = dailyDay()) {
   world.setCat(cat);
   const catHint = cat ? `${cat.name}今天在${cat.place}，点它或走近按 E 摸摸它。` : "";
   $("#cat-location").textContent = catHint;
+  $("#open-cat small").textContent = cat ? "扮演" + cat.name + "去捣乱" : "解开便签墙谜题后开启";
+  if (playing && !cat) setCatView(false);
   if (lamp?.placement !== "writing-desk" && flowchartDialog.open) flowchartDialog.close();
   scene.setAttribute("aria-label", roof ? `天台。左边的门通往办公室，中间有望远镜，${roof.guest.name}在右边等你。` :
-    sceneLabel + (lamp?.description ?? "") + catHint);
+    playing ? "橘猫视角。用方向键钻到桌下，按 E 跳上桌，按 Esc 变回自己。" : sceneLabel + (lamp?.description ?? "") + catHint);
   const today = resolveDailyChoice(state.dailyChoices.find((entry) => entry.day === day));
   const previous = resolveDailyChoice(state.dailyChoices.findLast((entry) => entry.day < day));
   const story = today?.story ?? dailyStory(day);
@@ -674,7 +680,23 @@ function rooftopVisit(day, position = { ...ROOF_START }) {
   const visitor = NPCS[((day % NPCS.length) + NPCS.length) % NPCS.length];
   return { day, player: position, guest: { ...visitor, ...ROOF_GUEST, activity: "看风景" } };
 }
+function setCatView(active) {
+  if (active && focusing) return toast("先暂停专注，再来扮演橘猫吧。");
+  if (active && !cat) return openPuzzle();
+  if (active && roof) changeRoom();
+  if (active) savePosition();
+  playing = active ? { ...player, perch: null } : null;
+  world.playCat(playing);
+  $("#room-name").textContent = playing ? "橘猫视角" : "共享办公室";
+  $("#change-room").textContent = playing ? "变回自己" : "去天台";
+  $("#open-cat").firstChild.textContent = playing ? "变回自己" : "橘猫视角";
+  renderDailyBoard();
+  updateSceneStatus();
+  scene.focus({ preventScroll: true });
+}
+shortcut("#open-cat", () => setCatView(!playing));
 function changeRoom() {
+  if (playing) return setCatView(false);
   if (selected) return toast("请先结束交谈。");
   if (focusing && !roof) return toast("暂停专注后，就能去天台了。");
   if (roof) {
@@ -719,6 +741,7 @@ function updateMovement() {
   world.setEnabled(!paused && !selected && !document.querySelector("dialog[open]"));
 }
 function sceneTarget(day) {
+  if (playing) return catPlayTarget(playing, OBSTACLES, people);
   if (roof) return roofTarget(roof);
   const lamp = dailyLampFollowUp(state.dailyChoices, day);
   return nearestSceneTarget(player, people, lamp?.placement === "writing-desk", cat);
@@ -726,6 +749,13 @@ function sceneTarget(day) {
 function interactNearby(target = sceneTarget()) {
   if (selected) return toast("结束当前交谈后，就可以继续探索办公室。");
   if (focusing) return focusTimer.open();
+  if (playing) {
+    world.catAction(target);
+    if (target.speaker) toast(`${target.speaker.name}说「${target.line}」`);
+    else if (!target.drop) toast(`${cat.name}拖长声音，喵——`);
+    updateSceneStatus();
+    return;
+  }
   if (target === ROOF_EXIT) return changeRoom();
   if (target === ROOF_VIEW) return lookThroughScope();
   if (target === COFFEE) return openCoffee();
@@ -749,6 +779,7 @@ setupConsult({
 });
 function openChat(n) {
   if (selected || busy) return;
+  if (playing) setCatView(false);
   if (focusing) return toast("暂停专注后，就能和同事聊天了。");
   if (!n) {
     toast("再靠近伙伴一点，就可以交谈。");
@@ -821,6 +852,7 @@ $("#pause").onclick = () => {
   updateMovement();
 };
 addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && playing && !document.querySelector("dialog[open]")) setCatView(false);
   if (e.key === "Escape" && !$("#settings-dialog").open && !$("#access-dialog").open && selected)
     closeChat();
 });
@@ -1162,6 +1194,9 @@ function updateSceneStatus() {
   } else if (focusing) {
     hint = "正在专注，计时结束后一起喝咖啡。";
     label = "查看计时";
+  } else if (playing) {
+    hint = target.hint;
+    label = target.label;
   } else if (target === ROOF_EXIT) {
     hint = "门后就是办公室。";
     label = "下楼";
@@ -1239,7 +1274,7 @@ const focusTimer = setupFocus({
     $("#open-focus").classList.toggle("timing", active || !!invite);
     if (active !== focusing) {
       focusing = active;
-      if (active && roof && !selected) changeRoom();
+      if (active && (roof || playing) && !selected) changeRoom();
       world.setWorking(active);
       updateSceneStatus();
     }
