@@ -2,6 +2,8 @@ import "./style.css";
 import "./coffee.css";
 import "./focus.css";
 import "./letters.css";
+import "./photo.css";
+import { setupPhoto, photoMarkup } from "./photo.js";
 import { letterFor, lettersMarkup, setupLetters } from "./letters.js";
 import { focusMarkup, setupFocus } from "./focus.js";
 import { coffeeMarkup, setupCoffee } from "./coffee.js";
@@ -74,6 +76,7 @@ document.querySelector("#app").innerHTML = `
   <canvas id="world" width="840" height="560" tabindex="0" aria-label="办公室游戏场景。使用WASD或方向键移动，靠近后按E交谈或查看物件。也可使用下方方向按钮。右下角的咖啡机可以请同事喝咖啡。"></canvas>
   <div class="town-actions" role="group" aria-label="小镇活动">
     <button type="button" id="change-room">去天台</button>
+    <button type="button" id="open-photo" aria-haspopup="dialog">合影</button>
     <button type="button" id="open-focus" aria-haspopup="dialog">专注</button>
     <button type="button" id="open-letters" aria-haspopup="dialog">留言<span id="unread" aria-live="polite"></span></button>
   </div>
@@ -114,6 +117,7 @@ ${puzzleMarkup}
 ${coffeeMarkup}
 ${focusMarkup}
 ${lettersMarkup}
+${photoMarkup}
 <dialog id="sky-dialog" aria-labelledby="sky-heading">
   <div class="section-title">
     <h2 id="sky-heading">望远镜里的小镇</h2>
@@ -637,6 +641,11 @@ function changeRoom() {
   updateSceneStatus();
   scene.focus({ preventScroll: true });
 }
+const openPhoto = setupPhoto({ capture: world.capture, onToggle: updateMovement });
+$("#open-photo").onclick = () => {
+  if (selected) return toast("结束交谈后，就可以拍合影了。");
+  openPhoto();
+};
 $("#change-room").onclick = changeRoom;
 const skyDialog = $("#sky-dialog");
 skyDialog.querySelector("button").onclick = () => skyDialog.close();

@@ -226,6 +226,43 @@ test.describe("coffee break", () => {
   });
 });
 
+test("pixel photos use only the scene and chosen companions, with a downloadable PNG", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 780 });
+  await page.goto(url);
+  const dialog = page.locator("#photo-dialog");
+  const preview = dialog.locator("canvas");
+  await page.locator("#open-photo").click();
+  await expect(preview).toHaveAttribute("aria-label", "张三、你、李四、王五在共享办公室的合影");
+  await expect(dialog.getByRole("checkbox")).toBeHidden();
+  await page.keyboard.press("Escape");
+  const state = freshState();
+  state.catPuzzle = {
+    asked: ["engineer", "product", "designer"], solved: true, name: "周五", joinedDay: dailyDay(),
+  };
+  await page.evaluate(({ key, state }) => {
+    localStorage.setItem(key, JSON.stringify({ generation: "photo", revision: 0, state }));
+  }, { key: STORAGE_KEY, state });
+  await page.reload();
+  await page.locator("#change-room").click();
+  await page.locator("#open-photo").click();
+  await dialog.getByLabel("合影伙伴").selectOption("designer");
+  await expect(preview).toHaveAttribute("aria-label", "王五、你、周五在楼顶天台的合影");
+  await dialog.getByRole("checkbox").uncheck();
+  await expect(preview).toHaveAttribute("aria-label", "王五、你在楼顶天台的合影");
+  expect(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+  const pending = page.waitForEvent("download");
+  await dialog.getByRole("link", { name: "下载 PNG" }).click();
+  const download = await pending;
+  expect(download.suggestedFilename()).toMatch(/楼顶天台\.png$/);
+  const data = [];
+  for await (const chunk of await download.createReadStream()) data.push(chunk);
+  const bytes = Buffer.concat(data);
+  expect(bytes.subarray(1, 4).toString()).toBe("PNG");
+  expect([bytes.readUInt32BE(16), bytes.readUInt32BE(20)]).toEqual([888, 668]);
+  await page.keyboard.press("Escape");
+  await expect(page.locator("#room-name")).toHaveText("楼顶天台");
+});
+
 test("a colleague leaves a personal note on return, remembering which letters were read", async ({ page }) => {
   const date = new Date(2026, 11, 15, 18);
   await page.clock.setFixedTime(date);

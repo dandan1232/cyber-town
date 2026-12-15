@@ -1,0 +1,50 @@
+#photo-dialog {
+  max-width: 670px;
+  padding: 14px 18px 18px;
+}
+#photo-dialog canvas {
+  display: block;
+  width: 100%;
+  margin: 10px 0 14px;
+  image-rendering: pixelated;
+}
+.photo-controls, .photo-controls label {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+.photo-controls input {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  accent-color: #ffa684;
+}
+.photo-controls label {
+  gap: 6px;
+  min-height: 44px;
+  cursor: pointer;
+}
+.photo-controls select {
+  padding: 8px;
+  background: #182d29;
+  border: 1px solid #657b64;
+  border-radius: 6px;
+  color: inherit;
+  font-size: 14px;
+}
+.photo-controls a {
+  margin-left: auto;
+  padding: 11px 18px;
+  color: #263b30;
+  font-size: 14px;
+  font-weight: 600;
+  background: var(--accent);
+  border-radius: 6px;
+  text-align: center;
+}
+.photo-controls a:hover { background: #ffc3a5; }
+.photo-controls a, .photo-controls select, #photo-dialog button { min-height: 44px; }
+@media (max-width: 480px) {
+  .photo-controls a { width: 100%; }
+}

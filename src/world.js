@@ -401,6 +401,13 @@ export function createWorld(canvas, npcs, player, { onInteract, onTalk, onMove, 
   requestAnimationFrame(draw);
   return {
     keys,
+    capture(target) {
+      // Only copy the scenery. Chat, speech bubbles and interaction cues stay out.
+      drawBackground(frame);
+      target.drawImage(canvas, 24, 24);
+      drawVisitors(frame);
+      return { place: roof ? "楼顶天台" : "共享办公室", weather, daylight: phase.label, cat };
+    },
     setRoof(next) {
       roof = next;
       focusId = null;
