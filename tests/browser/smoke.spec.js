@@ -226,6 +226,29 @@ test.describe("coffee break", () => {
   });
 });
 
+test("residents take breaks, pause with the scene and can chat at their new location", async ({ page }) => {
+  const date = new Date(2026, 11, 15, 12);
+  const state = freshState();
+  state.player = { x: 688, y: 301 };
+  await page.addInitScript(({ key, state }) => {
+    localStorage.setItem(key, JSON.stringify({ generation: "walk", revision: 0, state }));
+  }, { key: STORAGE_KEY, state });
+  await page.clock.install({ time: date });
+  await page.clock.pauseAt(new Date(date.getTime() + 1000));
+  await page.goto(url);
+  await page.clock.runFor(100);
+  await page.locator("#pause").click();
+  await page.clock.fastForward(15000);
+  await expect(page.locator("#activity-engineer")).toHaveText("· 在工位");
+  await page.locator("#pause").click();
+  for (const ms of [13000, 7000, 1000, 500]) await page.clock.fastForward(ms);
+  await expect(page.locator("#activity-engineer")).toHaveText("· 冲咖啡");
+  await page.getByRole("button", { name: /和张三聊聊/ }).click();
+  await expect(page.locator("#chat-name")).toHaveText("张三");
+  await page.clock.fastForward(20000);
+  await expect(page.locator("#activity-engineer")).toHaveText("· 冲咖啡");
+});
+
 test("town weather follows local time and can be overridden without location access", async ({ page }) => {
   const date = new Date(2026, 11, 15, 8);
   await page.clock.setFixedTime(date);

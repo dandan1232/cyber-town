@@ -59,13 +59,11 @@ export function nearestSceneTarget(player, npcs, hasFlowchart, cat) {
   let target = nearestNPC(player, npcs);
   if (Math.hypot(player.x - NOTICE_WALL.x, player.y - NOTICE_WALL.y) < 74)
     return NOTICE_WALL;
-  if (Math.hypot(player.x - COFFEE.x, player.y - COFFEE.y) < 94)
-    return COFFEE;
   let best = target ? Math.hypot(target.x - player.x, target.y - player.y) : Infinity;
-  for (const item of [hasFlowchart && FLOWCHART, cat]) {
+  for (const item of [COFFEE, hasFlowchart && FLOWCHART, cat]) {
     if (!item) continue;
     const distance = Math.hypot(item.x - player.x, item.y - player.y);
-    if (distance < 62 && distance < best) {
+    if (distance < (item === COFFEE ? 94 : 62) && distance < best) {
       best = distance;
       target = item;
     }
@@ -73,7 +71,7 @@ export function nearestSceneTarget(player, npcs, hasFlowchart, cat) {
   return target;
 }
 
-export function createWorld(canvas, npcs, player, { onInteract, onTalk, onMove }) {
+export function createWorld(canvas, npcs, player, { onInteract, onTalk, onMove, onTick }) {
   const ctx = canvas.getContext("2d");
   const keys = new Set();
   let last = 0,
@@ -199,10 +197,12 @@ export function createWorld(canvas, npcs, player, { onInteract, onTalk, onMove }
     text(name, x, y + 26, isPlayer ? "#faf3d6" : "#eef0d7", 14);
   }
   function draw(t) {
-    const dt = Math.min((t - last) / 1000 || 0, 0.04);
+    const elapsed = last ? (t - last) / 1000 : 0;
+    const dt = Math.min(elapsed, 0.04);
     last = t;
     frame = t;
     if (enabled) {
+      onTick(elapsed);
       let dx =
           Number(keys.has("d") || keys.has("ArrowRight")) -
           Number(keys.has("a") || keys.has("ArrowLeft")),
@@ -283,6 +283,7 @@ export function createWorld(canvas, npcs, player, { onInteract, onTalk, onMove }
         (!focusId && Math.floor(t / 5000) % 3 === npcs.indexOf(n))
       ) {
         const words = (
+          n.line ||
           (Math.floor(t / 15000) % 2 === 0 && weatherLine(weather, npcs.indexOf(n))) ||
           ambient?.[n.id] ||
           n.greeting ||
@@ -290,9 +291,10 @@ export function createWorld(canvas, npcs, player, { onInteract, onTalk, onMove }
         ).slice(0, 19);
         const w = Math.min(280, words.length * 13 + 24);
         let left = n.x - w / 2;
-        if (cat?.resident === n.id) {
+        if (cat && Math.abs(cat.y - (n.y - 70)) < 45) {
           left = cat.x < n.x ? Math.max(left, cat.x + 26) : Math.min(left, cat.x - 26 - w);
         }
+        left = Math.min(WIDTH - w - 6, Math.max(6, left));
         rect(left, n.y - 93, w, 28, "#f5edce");
         text(words, left + w / 2, n.y - 74, "#334c41", 12);
         rect(n.x - 3, n.y - 65, 6, 5, "#f5edce");
@@ -343,10 +345,10 @@ export function createWorld(canvas, npcs, player, { onInteract, onTalk, onMove }
     const x = ((e.clientX - r.left) * 840) / r.width,
       y = ((e.clientY - r.top) * 560) / r.height;
     if (x >= 355 && x <= 485 && y < 84) return onInteract(NOTICE_WALL);
-    if (x >= 670 && x <= 800 && y >= 312 && y <= 452) return onInteract(COFFEE);
     if (cat && Math.hypot(cat.x - x, cat.y - 18 - y) < 38) return onInteract(cat);
-    const n = npcs.find((n) => Math.hypot(n.x - x, n.y - y) < 45);
-    if (n) onTalk(n);
+    const n = npcs.find((n) => Math.hypot(n.x - x, n.y - 18 - y) < 39);
+    if (n) return onTalk(n);
+    if (x >= 670 && x <= 800 && y >= 312 && y <= 452) return onInteract(COFFEE);
   });
   requestAnimationFrame(draw);
   return {

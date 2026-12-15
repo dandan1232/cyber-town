@@ -3,6 +3,7 @@ import "./coffee.css";
 import { coffeeMarkup, setupCoffee } from "./coffee.js";
 import { daylightAt } from "./daylight.js";
 import { weatherAt, weatherNames } from "./weather.js";
+import { createRoutine } from "./routine.js";
 import { BROWSER_SAVE_VERSION, NPCS, relationship } from "../lib/world.js";
 import {
   identifyMemories,
@@ -143,6 +144,8 @@ try {
   storageProblem = "存档无法读取。本页可以继续游玩，进度可手动导出。";
 }
 const player = { ...currentSave.state.player };
+const routine = createRoutine(NPCS);
+const people = routine.people;
 if (!canMove(player.x, player.y)) Object.assign(player, freshState().player);
 let state = { ...currentSave.state, player };
 let lastPosition = { ...player };
@@ -362,7 +365,7 @@ function renderLogs() {
 }
 function renderResidents() {
   $("#residents").replaceChildren();
-  for (const n of NPCS) {
+  for (const n of people) {
     const r = state.residents[n.id];
     const button = document.createElement("button");
     button.className = "resident";
@@ -370,7 +373,11 @@ function renderResidents() {
     button.innerHTML =
       '<span class="pixel-face" aria-hidden="true"></span><span class="resident-info"><strong></strong><small></small><span class="resident-relation"></span></span><span class="resident-action">交谈</span>';
     button.querySelector("strong").textContent = n.name;
-    button.querySelector("small").textContent = n.role || n.profession;
+    button.querySelector("small").textContent = n.role;
+    const status = document.createElement("span");
+    status.id = "activity-" + n.id;
+    status.textContent = " · " + n.activity;
+    button.querySelector("small").append(status);
     button.querySelector(".resident-relation").textContent =
       `${relationship(r.affinity)} · ${r.affinity}/100`;
     button.onclick = () => openChat(n);
@@ -576,17 +583,18 @@ function petCat() {
   world.pet();
   toast(`${cat.name}蹭了蹭你，${cat.line}`);
 }
-const world = createWorld(scene, NPCS, player, {
+const world = createWorld(scene, people, player, {
   onInteract: interactNearby,
   onTalk: openChat,
   onMove: queuePositionSave,
+  onTick: routine.step,
 });
 function updateMovement() {
   world.setEnabled(!paused && !selected && !document.querySelector("dialog[open]"));
 }
 function sceneTarget(day) {
   const lamp = dailyLampFollowUp(state.dailyChoices, day);
-  return nearestSceneTarget(player, NPCS, lamp?.placement === "writing-desk", cat);
+  return nearestSceneTarget(player, people, lamp?.placement === "writing-desk", cat);
 }
 function interactNearby(target = sceneTarget()) {
   if (selected) return toast("结束当前交谈后，就可以继续探索办公室。");
@@ -998,6 +1006,11 @@ $("#reset").onclick = async () => {
 };
 function updateSceneStatus() {
   const now = new Date();
+  for (const n of people) {
+    const status = $("#activity-" + n.id);
+    const text = " · " + n.activity;
+    if (status && status.textContent !== text) status.textContent = text;
+  }
   const day = dailyDay(now);
   if (day !== boardDay) renderDailyBoard(day);
   const target = sceneTarget(day);
