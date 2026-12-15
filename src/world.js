@@ -1,6 +1,7 @@
 export const WIDTH = 840,
   HEIGHT = 560;
 export const FLOWCHART = { x: 385, y: 360 };
+export const NOTICE_WALL = { x: 420, y: 72 };
 export const OBSTACLES = [
   { x: 150, y: 120, w: 190, h: 48 },
   { x: 505, y: 120, w: 190, h: 48 },
@@ -34,6 +35,8 @@ export function nearestNPC(player, npcs) {
 
 export function nearestSceneTarget(player, npcs, hasFlowchart) {
   const npc = nearestNPC(player, npcs);
+  if (Math.hypot(player.x - NOTICE_WALL.x, player.y - NOTICE_WALL.y) < 74)
+    return NOTICE_WALL;
   if (hasFlowchart) {
     const distance = Math.hypot(FLOWCHART.x - player.x, FLOWCHART.y - player.y);
     if (distance < 62 && (!npc || distance < Math.hypot(npc.x - player.x, npc.y - player.y)))
@@ -42,7 +45,7 @@ export function nearestSceneTarget(player, npcs, hasFlowchart) {
   return npc;
 }
 
-export function createWorld(canvas, npcs, player, { onInteract, onTalk, onMove }) {
+export function createWorld(canvas, npcs, player, { onInteract, onTalk, onMove, onPuzzle }) {
   const ctx = canvas.getContext("2d");
   const keys = new Set();
   let last = 0,
@@ -69,6 +72,26 @@ export function createWorld(canvas, npcs, player, { onInteract, onTalk, onMove }
     rect(x - 20, y - 18, 20, 12, "#578356");
     rect(x, y - 29, 20, 12, "#75a262");
     rect(x + 3, y - 8, 16, 10, "#446c4a");
+  }
+  function noticeWall() {
+    rect(363, 12, 114, 62, "#72523b");
+    rect(366, 15, 108, 56, "#f0c783");
+    rect(369, 18, 102, 50, "#b27b52");
+    for (const [x, y, color] of [[375, 23, "#f8da88"], [379, 47, "#a7cfb5"], [443, 31, "#f3a783"]]) {
+      rect(x, y, 20, 16, color);
+      rect(x + 8, y, 4, 3, "#9e573a");
+      rect(x + 3, y + 6, 12, 2, "#917456");
+      rect(x + 3, y + 10, 8, 2, "#917456");
+    }
+    rect(402, 24, 36, 38, "#fff3cb");
+    rect(413, 21, 14, 6, "#ffda86");
+    rect(409, 32, 5, 6, "#d88346");
+    rect(426, 32, 5, 6, "#d88346");
+    rect(409, 37, 22, 14, "#e79b49");
+    rect(413, 40, 3, 4, "#3d3b2f");
+    rect(424, 40, 3, 4, "#3d3b2f");
+    rect(418, 45, 4, 2, "#703e36");
+    rect(415, 51, 10, 5, "#79a99c");
   }
   function desk(x, y, w) {
     rect(x + 5, y + 8, w, 44, "#6d503d");
@@ -175,8 +198,7 @@ export function createWorld(canvas, npcs, player, { onInteract, onTalk, onMove }
       rect(x + 6, 41, 128, 4, "#e1dbb5");
       rect(x - 5, 68, 150, 6, "#f1dab1");
     }
-    rect(363, 21, 114, 44, "#3c5b4c");
-    text("MAKE IT HUMAN", 420, 49, "#d9deb8", 12);
+    noticeWall();
     rect(210, 270, 430, 28, "#869a7b");
     rect(210, 295, 430, 7, "#7f9274");
     for (const o of OBSTACLES.slice(0, 3)) desk(o.x, o.y, o.w);
@@ -202,7 +224,8 @@ export function createWorld(canvas, npcs, player, { onInteract, onTalk, onMove }
       ctx.strokeStyle = "#f9e6ba";
       ctx.lineWidth = 2;
       ctx.setLineDash([5, 5]);
-      if (nearby === FLOWCHART) ctx.strokeRect(nearby.x - 13, nearby.y - 10, 26, 21);
+      if (nearby === NOTICE_WALL) ctx.strokeRect(359, 8, 122, 70);
+      else if (nearby === FLOWCHART) ctx.strokeRect(nearby.x - 13, nearby.y - 10, 26, 21);
       else ctx.strokeRect(nearby.x - 27, nearby.y - 52, 54, 66);
       ctx.setLineDash([]);
     }
@@ -271,6 +294,7 @@ export function createWorld(canvas, npcs, player, { onInteract, onTalk, onMove }
     const r = canvas.getBoundingClientRect();
     const x = ((e.clientX - r.left) * 840) / r.width,
       y = ((e.clientY - r.top) * 560) / r.height;
+    if (x >= 355 && x <= 485 && y < 84) return onPuzzle();
     const n = npcs.find((n) => Math.hypot(n.x - x, n.y - y) < 45);
     if (n) onTalk(n);
   });

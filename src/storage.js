@@ -2,6 +2,7 @@ import { BROWSER_SAVE_VERSION, NPCS } from "../lib/world.js";
 import { mergeMemories } from "../lib/memory.js";
 import { normalizeDailyChoices } from "./daily.js";
 import { hasFriendshipStory } from "./friendship.js";
+import { normalizePuzzle } from "./cat-puzzle.js";
 import { canMove } from "./world.js";
 export const STORAGE_KEY = `cyber-town:save:v${BROWSER_SAVE_VERSION}`;
 export const PREVIOUS_STORAGE_KEYS = ["cyber-town:save:v2", "cyber-town:save"];
@@ -16,6 +17,7 @@ export function freshState() {
       NPCS.map((n) => [n.id, { affinity: 0, history: [], memories: [] }]),
     ),
     dailyChoices: [],
+    catPuzzle: normalizePuzzle(),
     logs: [],
   };
 }
@@ -53,6 +55,7 @@ export function validateState(value) {
     };
   }
   state.dailyChoices = normalizeDailyChoices(value.dailyChoices);
+  state.catPuzzle = normalizePuzzle(value.catPuzzle);
   state.logs = (Array.isArray(value.logs) ? value.logs : [])
     .filter((l) => l && typeof l.text === "string" && validTime(l.at))
     .slice(-100)

@@ -171,6 +171,8 @@ p {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 6px;
+  flex-wrap: wrap;
   font-size: 12px;
   padding: 0 8px 6px;
   color: #bdc9b3;
@@ -184,6 +186,17 @@ p {
   border-radius: 4px;
   padding-inline: 9px;
   color: #e4e8cf;
+}
+#open-puzzle {
+  color: #ffcc94;
+  border-color: #917254;
+}
+#clock {
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+}
+.scene-action button {
+  flex: none;
 }
 .game-frame canvas {
   display: block;
@@ -705,6 +718,94 @@ dialog {
 }
 dialog::backdrop {
   background: #101e1bd9;
+}
+#cat-puzzle {
+  padding: 0;
+  overscroll-behavior: contain;
+}
+#cat-puzzle .section-title {
+  padding: 6px 14px 6px 18px;
+  position: sticky;
+  top: 0;
+  background: #20382f;
+  z-index: 1;
+}
+#cat-puzzle canvas {
+  width: 100%;
+  display: block;
+  image-rendering: pixelated;
+}
+.puzzle-content {
+  padding: 14px 18px 18px;
+}
+#cat-puzzle p {
+  margin: 0;
+  line-height: 1.65;
+}
+#cat-puzzle button {
+  min-height: 44px;
+}
+#witnesses {
+  margin-top: 12px;
+  display: grid;
+  gap: 6px;
+}
+#witnesses button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  background: #2b473c;
+  color: #f3eeda;
+  border: 1px solid #526f60;
+  text-align: left;
+  font-weight: 400;
+  padding: 8px 10px;
+  line-height: 1.6;
+}
+#witnesses strong {
+  color: var(--resident-color);
+  flex: none;
+}
+#witnesses button:enabled:hover {
+  border-color: var(--accent);
+}
+#witnesses button:enabled .clue {
+  margin-left: auto;
+  color: #ffc4a4;
+}
+#witnesses button:disabled {
+  opacity: 1;
+  cursor: default;
+}
+#witnesses .pixel-face {
+  zoom: 0.65;
+}
+#cat-puzzle #puzzle-prompt,
+#cat-puzzle #puzzle-notice:not(:empty) {
+  margin-top: 12px;
+  color: #ffc49d;
+}
+.puzzle-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 10px;
+}
+.puzzle-actions button {
+  flex: 1;
+  padding: 8px;
+}
+@media (max-width: 420px) {
+  .puzzle-content {
+    padding: 12px;
+  }
+  #witnesses button {
+    font-size: 13px;
+    padding: 8px;
+    gap: 7px;
+  }
+  .game-chrome .consult-entry {
+    padding-inline: 6px;
+  }
 }
 #close-flowchart {
   min-height: 44px;

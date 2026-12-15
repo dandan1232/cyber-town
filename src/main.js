@@ -7,7 +7,8 @@ import {
   mergeMemories,
   returnGreeting,
 } from "../lib/memory.js";
-import { createWorld, nearestSceneTarget, canMove, FLOWCHART } from "./world.js";
+import { createWorld, nearestSceneTarget, canMove, FLOWCHART, NOTICE_WALL } from "./world.js";
+import { advancePuzzle, puzzleMarkup, setupPuzzle } from "./cat-puzzle.js";
 import { consultMarkup, setupConsult } from "./consult.js";
 import { friendshipStories, hasFriendshipStory } from "./friendship.js";
 import {
@@ -30,7 +31,12 @@ document.querySelector("#app").innerHTML = `
 <header class="topbar"><a class="brand" href="/" aria-label="赛博小镇首页"><span class="brand-mark">▥</span><span>赛博小镇<small>CYBER TOWN</small></span></a><div class="top-actions"><span id="mode" class="mode">正在连接…</span><button id="access-entry" class="quiet" type="button" aria-haspopup="dialog" hidden>输入访问口令</button><button id="settings" class="quiet">设置与存档</button></div></header>
 <main><section class="game-column"><div class="scene-heading"><div><span class="eyebrow">一个有记忆的小世界</span><h1>今天，和谁聊聊？</h1><p>走近一点，故事就开始了。</p></div><div class="room-label"><span class="live-dot"></span>共享办公室<small>ROOM 01 · 三位伙伴在这里</small></div></div>
 <div class="game-frame">
-  <div class="game-chrome"><button type="button" class="quiet consult-entry" id="open-consult" aria-haspopup="dialog">三人会诊</button><span id="clock">09:00 AM</span><button id="pause" class="quiet" aria-pressed="false">暂停移动</button></div>
+  <div class="game-chrome">
+    <button type="button" class="quiet consult-entry" id="open-consult" aria-haspopup="dialog">三人会诊</button>
+    <button type="button" class="quiet consult-entry" id="open-puzzle" aria-haspopup="dialog">便签墙谜题</button>
+    <span id="clock"></span>
+    <button id="pause" class="quiet" aria-pressed="false">暂停移动</button>
+  </div>
   <div class="scene-action"><span id="proximity">探索办公室，走近一位伙伴</span><button id="interact" disabled><span>开始交谈</span> <kbd>E</kbd></button></div>
   <details class="daily-board" id="daily-board">
     <summary><span class="daily-label">今日小事</span><strong id="daily-title"></strong><span id="daily-status"></span></summary>
@@ -79,6 +85,7 @@ document.querySelector("#app").innerHTML = `
 </section>
 </aside></main><footer><span>CYBER TOWN <span class="muted">/</span> 每一次交谈，都留下点什么。</span><span>慢一点，认识一个新朋友。</span></footer><div id="toast" role="status" hidden></div>
 ${consultMarkup}
+${puzzleMarkup}
 <dialog id="flowchart-dialog" aria-labelledby="flowchart-title">
   <div class="section-title"><h2 id="flowchart-title">共用桌上的流程图</h2><button id="close-flowchart" type="button" class="quiet" aria-label="关闭流程图">关闭 ×</button></div>
   <figure class="flowchart-paper">
@@ -100,7 +107,7 @@ ${consultMarkup}
     <div class="form-footer"><span id="access-status" role="status"></span><button id="access-submit" type="submit">解锁</button></div>
   </form>
 </dialog>
-<dialog id="settings-dialog"><div class="section-title"><h2>设置与存档</h2><button id="close-settings" class="quiet" aria-label="关闭设置">关闭 ×</button></div><p>对话、好感度、记忆和小事记录保存在当前浏览器。清除浏览器数据会丢失进度，建议先导出存档。</p><div class="setting-row"><h3>我的小镇存档</h3><button id="export-save">导出存档</button><label class="file-label" for="import-save">导入存档</label><input id="import-save" type="file" accept="application/json,.json"><p id="import-status" aria-live="polite"></p></div><button id="reset" class="danger">重置此浏览器的小镇</button></dialog>`;
+<dialog id="settings-dialog"><div class="section-title"><h2>设置与存档</h2><button id="close-settings" class="quiet" aria-label="关闭设置">关闭 ×</button></div><p>对话、好感度、记忆、谜题和小事记录保存在当前浏览器。清除浏览器数据会丢失进度，建议先导出存档。</p><div class="setting-row"><h3>我的小镇存档</h3><button id="export-save">导出存档</button><label class="file-label" for="import-save">导入存档</label><input id="import-save" type="file" accept="application/json,.json"><p id="import-status" aria-live="polite"></p></div><button id="reset" class="danger">重置此浏览器的小镇</button></dialog>`;
 
 const $ = (s) => document.querySelector(s);
 const mobileChat = matchMedia("(max-width: 740px)");
@@ -154,6 +161,8 @@ function syncSave(next) {
   const contentChanged = replaced || next.revision !== currentSave.revision;
   const dailyChanged =
     JSON.stringify(next.state.dailyChoices) !== JSON.stringify(state.dailyChoices);
+  const puzzleChanged =
+    JSON.stringify(next.state.catPuzzle) !== JSON.stringify(state.catPuzzle);
   if (replaced) {
     clearTimeout(positionTimer);
     positionTimer = undefined;
@@ -164,6 +173,7 @@ function syncSave(next) {
     );
     lastPosition = { ...player };
     if (selected && !busy) closeChat();
+    $("#cat-puzzle").close();
   }
   currentSave = next;
   state = { ...next.state, player };
@@ -174,6 +184,7 @@ function syncSave(next) {
   }
   if (dailyChanged && !contentChanged) renderLogs();
   if (dailyChanged) renderDailyBoard();
+  if (puzzleChanged) puzzle.render();
 }
 
 async function writeProgress(change) {
@@ -514,16 +525,39 @@ $("#cancel-memory-edit").onclick = () => {
 const scene = $("#world");
 const sceneLabel = scene.getAttribute("aria-label");
 const flowchartDialog = $("#flowchart-dialog");
+const puzzle = setupPuzzle({
+  read: () => state.catPuzzle,
+  save(action) {
+    const generation = currentSave.generation;
+    return writeProgress((latest) => {
+      if (latest.generation !== generation) throw new SaveConflict("存档已更换，请重新打开谜题。");
+      const catPuzzle = advancePuzzle(latest.state.catPuzzle, action);
+      if (catPuzzle === latest.state.catPuzzle) return latest;
+      const logs = catPuzzle.name ? [
+        ...latest.state.logs,
+        { text: `解开了便签墙谜题，给橘猫取名「${catPuzzle.name}」。`, at: Date.now() },
+      ].slice(-100) : latest.state.logs;
+      return {
+        ...latest, revision: latest.revision + 1,
+        state: { ...latest.state, catPuzzle, logs },
+      };
+    });
+  },
+  onToggle: updateMovement,
+});
+function openPuzzle() {
+  if (selected) return toast("结束交谈后，就可以查看便签墙了。");
+  puzzle.open();
+}
+$("#open-puzzle").onclick = openPuzzle;
 const world = createWorld(scene, NPCS, player, {
   onInteract: interactNearby,
   onTalk: openChat,
   onMove: queuePositionSave,
+  onPuzzle: openPuzzle,
 });
 function updateMovement() {
-  world.setEnabled(
-    !paused && !selected && !$("#settings-dialog").open &&
-      !$("#consult-dialog").open && !$("#access-dialog").open && !flowchartDialog.open,
-  );
+  world.setEnabled(!paused && !selected && !document.querySelector("dialog[open]"));
 }
 function sceneTarget(day) {
   const lamp = dailyLampFollowUp(state.dailyChoices, day);
@@ -532,6 +566,7 @@ function sceneTarget(day) {
 function interactNearby() {
   if (selected) return;
   const target = sceneTarget();
+  if (target === NOTICE_WALL) return openPuzzle();
   if (target === FLOWCHART) {
     flowchartDialog.showModal();
     updateMovement();
@@ -927,7 +962,7 @@ $("#import-save").onchange = async (e) => {
   }
 };
 $("#reset").onclick = async () => {
-  if (confirm("确定清除本浏览器的对话、记忆、好感度和小事记录吗？建议先导出存档。")) {
+  if (confirm("确定清除本浏览器的对话、记忆、好感度、谜题和小事记录吗？建议先导出存档。")) {
     try {
       await replaceProgress(freshState());
     } catch {
@@ -941,8 +976,10 @@ function updateSceneStatus() {
   if (day !== boardDay) renderDailyBoard(day);
   const target = sceneTarget(day);
   const atFlowchart = target === FLOWCHART;
+  const atWall = target === NOTICE_WALL;
   let hint = "探索办公室，走近一位伙伴";
   if (selected) hint = `正在与${selected.name}交谈`;
+  else if (atWall) hint = state.catPuzzle.name ? "便签墙上挂着橘猫的工牌。" : "谁把便签墙上的猫画完了？";
   else if (atFlowchart) hint = "共用桌上有一张手画的流程图。";
   else if (target?.id === "engineer" && state.residents.engineer.history.length === 0)
     hint = "张三在旁边，正向你打招呼。";
@@ -950,8 +987,8 @@ function updateSceneStatus() {
   $("#proximity").textContent = hint;
   const action = $("#interact");
   action.disabled = !!selected || !target;
-  action.setAttribute("aria-haspopup", atFlowchart ? "dialog" : "false");
-  action.querySelector("span").textContent = atFlowchart
+  action.setAttribute("aria-haspopup", atFlowchart || atWall ? "dialog" : "false");
+  action.querySelector("span").textContent = atWall ? "查看便签墙" : atFlowchart
     ? "查看流程图"
     : target ? `和${target.name}聊聊` : "开始交谈";
   $("#clock").textContent = now.toLocaleTimeString("zh-CN", {

@@ -116,6 +116,41 @@ function scenePixel(scene, x, y) {
   );
 }
 
+test("the notice wall keeps clues across tabs, gives hints and saves one ending", async ({ page, context }) => {
+  await page.goto(url);
+  const other = await context.newPage();
+  await other.setViewportSize({ width: 320, height: 700 });
+  await other.goto(url);
+  const puzzle = page.locator("#cat-puzzle");
+  await page.getByRole("button", { name: "便签墙谜题" }).click();
+  await other.locator("#open-puzzle").click();
+  await expect(puzzle.locator("#guesses")).toBeHidden();
+  await Promise.all([
+    puzzle.locator('[data-ask="engineer"]').click(),
+    other.locator('[data-ask="designer"]').click(),
+  ]);
+  await expect(puzzle.locator("#puzzle-prompt")).toContainText("2 / 3");
+  await other.reload();
+  await other.locator("#open-puzzle").click();
+  await other.locator('[data-ask="product"]').click();
+  await expect(puzzle.locator("#guesses")).toBeVisible();
+  await puzzle.locator('[data-guess="designer"]').click();
+  await expect(puzzle.getByText(/胡子还没出现/)).toBeVisible();
+  await puzzle.locator('[data-guess="product"]').click();
+  await expect(other.locator("#cat-names")).toBeVisible();
+  await other.locator('[data-name="回车"]').click();
+  await expect(puzzle.getByText(/你能从那个键上挪挪吗/)).toBeVisible();
+  expect(await other.locator("#cat-puzzle").evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+  await page.keyboard.press("Escape");
+  await expect(puzzle).toBeHidden();
+  await page.reload();
+  await page.locator("#open-puzzle").click();
+  await expect(puzzle.getByRole("heading")).toHaveText("你好，回车！");
+  await expect(puzzle.locator("#cat-names")).toBeHidden();
+  await puzzle.getByRole("button", { name: "关闭谜题" }).click();
+  await expect(page.locator("#logs")).toContainText("给橘猫取名「回车」");
+});
+
 test("moves the lamp and adds a resident greeting on the next local date", async ({ page }) => {
   const date = deskLampDate();
   await page.clock.setFixedTime(date);
