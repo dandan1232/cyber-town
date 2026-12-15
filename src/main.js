@@ -1,4 +1,6 @@
 import "./style.css";
+import "./coffee.css";
+import { coffeeMarkup, setupCoffee } from "./coffee.js";
 import { BROWSER_SAVE_VERSION, NPCS, relationship } from "../lib/world.js";
 import {
   identifyMemories,
@@ -7,7 +9,7 @@ import {
   mergeMemories,
   returnGreeting,
 } from "../lib/memory.js";
-import { createWorld, nearestSceneTarget, canMove, officeCat, FLOWCHART, NOTICE_WALL } from "./world.js";
+import { createWorld, nearestSceneTarget, canMove, officeCat, FLOWCHART, NOTICE_WALL, COFFEE } from "./world.js";
 import { advancePuzzle, puzzleMarkup, setupPuzzle } from "./cat-puzzle.js";
 import { consultMarkup, setupConsult } from "./consult.js";
 import { friendshipStories, hasFriendshipStory } from "./friendship.js";
@@ -52,7 +54,7 @@ document.querySelector("#app").innerHTML = `
       </div>
     </div>
   </details>
-  <canvas id="world" width="840" height="560" tabindex="0" aria-label="办公室游戏场景。使用WASD或方向键移动，靠近后按E交谈或查看物件。也可使用下方方向按钮。"></canvas>
+  <canvas id="world" width="840" height="560" tabindex="0" aria-label="办公室游戏场景。使用WASD或方向键移动，靠近后按E交谈或查看物件。也可使用下方方向按钮。右下角的咖啡机可以请同事喝咖啡。"></canvas>
 </div>
 <div class="under-scene"><p><kbd>W A S D</kbd> / <kbd>↑ ↓ ← →</kbd> 移动 <span>·</span> <kbd>E</kbd> 交谈或查看 <span>·</span> <kbd>Esc</kbd> 关闭</p><span>进度保存在此浏览器</span></div>
 <div class="touch-pad" aria-label="移动控制"><button data-move="ArrowUp" aria-label="向上移动">↑</button><div><button data-move="ArrowLeft" aria-label="向左移动">←</button><button data-move="ArrowDown" aria-label="向下移动">↓</button><button data-move="ArrowRight" aria-label="向右移动">→</button></div></div>
@@ -87,6 +89,7 @@ document.querySelector("#app").innerHTML = `
 </aside></main><footer><span>CYBER TOWN <span class="muted">/</span> 每一次交谈，都留下点什么。</span><span>慢一点，认识一个新朋友。</span></footer><div id="toast" role="status" hidden></div>
 ${consultMarkup}
 ${puzzleMarkup}
+${coffeeMarkup}
 <dialog id="flowchart-dialog" aria-labelledby="flowchart-title">
   <div class="section-title"><h2 id="flowchart-title">共用桌上的流程图</h2><button id="close-flowchart" type="button" class="quiet" aria-label="关闭流程图">关闭 ×</button></div>
   <figure class="flowchart-paper">
@@ -556,6 +559,7 @@ function openPuzzle() {
   puzzle.open();
 }
 $("#open-puzzle").onclick = openPuzzle;
+const openCoffee = setupCoffee(updateMovement);
 function petCat() {
   if (selected || !cat) return;
   world.pet();
@@ -565,8 +569,6 @@ const world = createWorld(scene, NPCS, player, {
   onInteract: interactNearby,
   onTalk: openChat,
   onMove: queuePositionSave,
-  onPuzzle: openPuzzle,
-  onPet: petCat,
 });
 function updateMovement() {
   world.setEnabled(!paused && !selected && !document.querySelector("dialog[open]"));
@@ -575,9 +577,9 @@ function sceneTarget(day) {
   const lamp = dailyLampFollowUp(state.dailyChoices, day);
   return nearestSceneTarget(player, NPCS, lamp?.placement === "writing-desk", cat);
 }
-function interactNearby() {
-  if (selected) return;
-  const target = sceneTarget();
+function interactNearby(target = sceneTarget()) {
+  if (selected) return toast("结束当前交谈后，就可以继续探索办公室。");
+  if (target === COFFEE) return openCoffee();
   if (cat && target === cat) return petCat();
   if (target === NOTICE_WALL) return openPuzzle();
   if (target === FLOWCHART) {
@@ -659,7 +661,7 @@ $("#starter").onclick = () => {
   input.focus();
 };
 $("#close-chat").onclick = closeChat;
-$("#interact").onclick = interactNearby;
+$("#interact").onclick = () => interactNearby();
 $("#pause").onclick = () => {
   paused = !paused;
   $("#pause").textContent = paused ? "继续移动" : "暂停移动";
@@ -988,24 +990,32 @@ function updateSceneStatus() {
   const day = dailyDay(now);
   if (day !== boardDay) renderDailyBoard(day);
   const target = sceneTarget(day);
-  const atFlowchart = target === FLOWCHART;
-  const atWall = target === NOTICE_WALL;
-  const atCat = cat && target === cat;
-  let hint = "探索办公室，走近一位伙伴";
-  if (selected) hint = `正在与${selected.name}交谈`;
-  else if (atCat) hint = `${cat.name}${cat.pose === "sleep" ? "正打着小呼噜" : "正朝你摇尾巴"}。`;
-  else if (atWall) hint = state.catPuzzle.name ? "便签墙上挂着橘猫的工牌。" : "谁把便签墙上的猫画完了？";
-  else if (atFlowchart) hint = "共用桌上有一张手画的流程图。";
-  else if (target?.id === "engineer" && state.residents.engineer.history.length === 0)
-    hint = "张三在旁边，正向你打招呼。";
-  else if (target) hint = `${target.name}就在身边，打个招呼吧`;
+  let hint = "点右下角的咖啡机，请同事喝一杯。";
+  let label = "开始交谈";
+  if (selected) {
+    hint = `正在与${selected.name}交谈`;
+  } else if (target === COFFEE) {
+    hint = "咖啡刚刚煮好，想邀请谁？";
+    label = "请喝咖啡";
+  } else if (cat && target === cat) {
+    hint = `${cat.name}${cat.pose === "sleep" ? "正打着小呼噜" : "正朝你摇尾巴"}。`;
+    label = `摸摸${cat.name}`;
+  } else if (target === NOTICE_WALL) {
+    hint = state.catPuzzle.name ? "便签墙上挂着橘猫的工牌。" : "谁把便签墙上的猫画完了？";
+    label = "查看便签墙";
+  } else if (target === FLOWCHART) {
+    hint = "共用桌上有一张手画的流程图。";
+    label = "查看流程图";
+  } else if (target) {
+    hint = target.id === "engineer" && !state.residents.engineer.history.length
+      ? "张三在旁边，正向你打招呼。" : `${target.name}就在身边，打个招呼吧`;
+    label = `和${target.name}聊聊`;
+  }
   $("#proximity").textContent = hint;
   const action = $("#interact");
   action.disabled = !!selected || !target;
-  action.setAttribute("aria-haspopup", atFlowchart || atWall ? "dialog" : "false");
-  action.querySelector("span").textContent = atCat ? `摸摸${cat.name}` : atWall ? "查看便签墙" : atFlowchart
-    ? "查看流程图"
-    : target ? `和${target.name}聊聊` : "开始交谈";
+  action.setAttribute("aria-haspopup", [FLOWCHART, NOTICE_WALL, COFFEE].includes(target) ? "dialog" : "false");
+  action.querySelector("span").textContent = label;
   $("#clock").textContent = now.toLocaleTimeString("zh-CN", {
     hour: "2-digit",
     minute: "2-digit",

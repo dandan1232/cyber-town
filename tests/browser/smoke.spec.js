@@ -181,6 +181,51 @@ test("the office cat reacts to taps and E and relocates at midnight", async ({ p
   await expect(scene).toHaveAttribute("aria-label", /回车今天在李四的桌上/);
 });
 
+test.describe("coffee break", () => {
+  test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+
+  test("invites each colleague by touch or keyboard without changing their records", async ({ page }) => {
+    const state = freshState();
+    state.player = { x: 735, y: 458 };
+    await page.addInitScript(({ key, state }) => {
+      localStorage.setItem(key, JSON.stringify({ generation: "coffee", revision: 0, state }));
+    }, { key: STORAGE_KEY, state });
+    const requests = [];
+    page.on("request", req => {
+      if (req.method() === "POST") requests.push(req.url());
+    });
+    await page.goto(url);
+    const scene = page.locator("#world");
+    const dialog = page.locator("#coffee-dialog");
+    const actions = dialog.locator("#coffee-actions button");
+    await expect(page.locator("#interact")).toContainText("请喝咖啡");
+    await scene.focus();
+    await page.keyboard.press("e");
+    await expect(dialog).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(dialog).toBeHidden();
+    const { width, height } = await scene.boundingBox();
+    await scene.tap({ position: { x: width * 720 / 840, y: height * 350 / 560 } });
+    for (const name of ["张三", "李四", "王五"]) {
+      const replies = new Set();
+      for (const i of [0, 1]) {
+        await dialog.getByRole("button", { name: "邀请" + name }).tap();
+        await expect(dialog.locator("#coffee-speaker")).toHaveText(name);
+        await expect(actions).toHaveCount(2);
+        await actions.nth(i).tap();
+        await expect(dialog.locator("#coffee-answer")).toContainText("你说");
+        replies.add(await dialog.locator("#coffee-line").textContent());
+        await dialog.getByRole("button", { name: "再邀请一位" }).tap();
+      }
+      expect(replies.size).toBe(2);
+    }
+    await dialog.getByRole("button", { name: "关闭咖啡角" }).tap();
+    await expect(dialog).toBeHidden();
+    expect(requests).toEqual([]);
+    expect(await page.evaluate(key => JSON.parse(localStorage.getItem(key)).state, STORAGE_KEY)).toEqual(state);
+  });
+});
+
 test("moves the lamp and adds a resident greeting on the next local date", async ({ page }) => {
   const date = deskLampDate();
   await page.clock.setFixedTime(date);

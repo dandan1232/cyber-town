@@ -1,0 +1,45 @@
+#coffee-dialog {
+  padding: 0;
+  max-height: 90dvh;
+  overscroll-behavior: contain;
+}
+#coffee-dialog .section-title {
+  position: sticky;
+  top: 0;
+  background: #20382f;
+  padding: 6px 12px 6px 18px;
+}
+#coffee-dialog button {
+  min-height: 44px;
+}
+#coffee-dialog canvas {
+  display: block;
+  width: 100%;
+  image-rendering: pixelated;
+}
+.coffee-content {
+  padding: 16px 18px 20px;
+}
+.coffee-content p {
+  margin: 0;
+}
+#coffee-answer:not(:empty) {
+  margin-bottom: 6px;
+}
+#coffee-speaker:not(:empty) {
+  margin-right: 10px;
+  color: #ffd096;
+}
+#coffee-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 14px;
+}
+#coffee-actions button {
+  flex: 1 1 180px;
+  padding: 8px 10px;
+}
+#coffee-actions.coffee-invites button {
+  flex-basis: auto;
+}
