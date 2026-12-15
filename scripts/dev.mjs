@@ -4,6 +4,7 @@ import { createServer } from "vite";
 if (existsSync(".env")) process.loadEnvFile(".env");
 const handlers = {
   "/api/chat": (await import("../api/chat.js")).default,
+  "/api/hello": (await import("../api/hello.js")).default,
   "/api/group": (await import("../api/group.js")).default,
   "/api/consult": (await import("../api/consult.js")).default,
   "/api/status": (await import("../api/status.js")).default,

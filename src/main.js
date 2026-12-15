@@ -5,6 +5,8 @@ import "./garden.css";
 import "./elevator.css";
 import "./group.css";
 import "./books.css";
+import "./hello.css";
+import { helloMarkup, helloStrip, setupHello } from "./hello.js";
 import "./band.css";
 import { bandMarkup, setupBand, normalizeBand } from "./band.js";
 import "./mystery.css";
@@ -85,6 +87,7 @@ document.querySelector("#app").innerHTML = `
     <button id="pause" class="quiet" aria-pressed="false">暂停移动</button>
   </div>
   <div class="scene-action"><span id="proximity">探索办公室，走近一位伙伴</span><button id="interact" disabled><span>开始交谈</span> <kbd>E</kbd></button></div>
+  ${helloStrip}
   <details class="daily-board" id="daily-board">
     <summary><span class="daily-label">今日小事</span><strong id="daily-title"></strong><span id="daily-status"></span></summary>
     <div class="daily-body">
@@ -150,6 +153,7 @@ ${elevatorMarkup}
 ${groupMarkup}
 ${achievementsMarkup}
 ${collectionMarkup}
+${helloMarkup}
 ${bandMarkup}
 ${mysteryMarkup}
 ${planeMarkup}
@@ -270,6 +274,7 @@ function syncSave(next) {
     $("#elevator-dialog").close();
     $("#cinema-dialog").close();
     group.reset();
+    hello.reset();
     band.reset();
     $("#achievements-dialog").close();
     $("#collection-dialog").close();
@@ -543,7 +548,7 @@ function renderChat() {
   $("#affinity").value = r.affinity;
   $("#message-history").replaceChildren();
   $("#starter").hidden = r.history.length > 0;
-  const greeting = greetFromMemory ? returnGreeting(r.memories) : "";
+  const greeting = greetFromMemory ? hello.greeting(selected.id) || returnGreeting(r.memories) : "";
   if (!r.history.length && !greeting)
     appendChatMessage("assistant", selected.greeting);
   for (const m of r.history) appendChatMessage(m.role, m.content);
@@ -739,7 +744,7 @@ const world = createWorld(scene, people, player, {
   onInteract: interactNearby,
   onTalk: openChat,
   onMove: queuePositionSave,
-  onTick: routine.step,
+  onTick(dt) { if (!hello.step(dt)) routine.step(dt); },
 });
 const explore = $("#explore-dialog");
 $("#open-explore").onclick = () => {
@@ -756,6 +761,14 @@ function shortcut(id, action) {
     action();
   };
 }
+const hello = setupHello({
+  people, player, read: () => state.residents, talk: openChat, onToggle: updateMovement,
+  ready: () => !document.hidden && !storageProblem && !paused && !selected && !busy &&
+    !roof && !room && !playing && !focusing && !document.querySelector("dialog[open]") &&
+    (mode === "demo" || mode === "ai") && (!accessRequired || !!accessKey),
+  request: (body, signal) => api("hello", { body, signal }),
+});
+shortcut("#open-hello", hello.open);
 const collection = setupCollection({ read: () => state, onToggle: updateMovement });
 shortcut("#open-collection", collection.open);
 shortcut("#open-mystery", mystery.open);
@@ -791,7 +804,10 @@ function setCatView(active) {
   if (active && focusing) return toast("先暂停专注，再来扮演橘猫吧。");
   if (active && !cat) return openPuzzle();
   if (active && (roof || room)) changeRoom();
-  if (active) savePosition();
+  if (active) {
+    hello.restore();
+    savePosition();
+  }
   playing = active ? { ...player, perch: null } : null;
   world.playCat(playing);
   $("#room-name").textContent = playing ? "橘猫视角" : "共享办公室";
@@ -812,6 +828,7 @@ function visitFloor(floor) {
   if (playing) setCatView(false);
   if (focusing && floor !== "office") return toast("先暂停专注，再出发吧。");
   if (!roof && !room) savePosition();
+  hello.restore();
   room?.leave?.();
   roof = floor === "roof" ? rooftopVisit(dailyDay()) : null;
   if (roof) discover(currentWeather());
@@ -1066,10 +1083,11 @@ function openChat(n) {
     return;
   }
   selected = n;
+  hello.hide();
   $("#friendship-story").open = false;
   $("#message").value = chatDrafts.get(n.id) ?? "";
   const today = new Date().toDateString();
-  greetFromMemory = greetedResidents.get(n.id) !== today;
+  greetFromMemory = !!hello.greeting(n.id) || greetedResidents.get(n.id) !== today;
   greetedResidents.set(n.id, today);
   world.focus(n.id);
   $("#residents-panel").hidden = true;
@@ -1090,6 +1108,7 @@ function closeChat() {
     toast("伙伴正在回复，请稍等。");
     return;
   }
+  hello.goBack();
   chatDrafts.set(selected.id, $("#message").value);
   selected = null;
   if (roof && focusing) changeRoom();
@@ -1286,6 +1305,9 @@ $("#chat-form").onsubmit = async (e) => {
   const generation = currentSave.generation;
   const chatSnapshot = ({ history, memories, affinity }) => JSON.stringify([history, memories, affinity]);
   const residentBeforeSend = chatSnapshot(r);
+  const context = r.history.filter(entry => !entry.localOnly);
+  const invitation = greetFromMemory && hello.greeting(npc.id);
+  if (invitation) context.push({ role: "assistant", content: invitation, at: Date.now() });
   busy = true;
   $("#send").disabled = true;
   $("#message").disabled = true;
@@ -1297,7 +1319,7 @@ $("#chat-form").onsubmit = async (e) => {
         message,
         history: correctedKinds.size
           ? []
-          : r.history.filter((entry) => !entry.localOnly).slice(-10),
+          : context.slice(-10),
         memories: r.memories.filter((item) => !correctedKinds.has(item.kind)),
         memoryVersion: 2,
         saveVersion: BROWSER_SAVE_VERSION,
@@ -1414,6 +1436,7 @@ async function replaceProgress(state, resetFocus = false) {
     () => ({ generation: crypto.randomUUID(), revision: 0, state }),
     { replace: true },
   );
+  hello.reset();
   if (resetFocus) focusTimer.reset();
   location.reload();
 }
@@ -1460,6 +1483,7 @@ function updateSceneStatus() {
     if (status && status.textContent !== text) status.textContent = text;
   }
   if (day !== boardDay) renderDailyBoard(day);
+  hello.check();
   const target = sceneTarget(day);
   let hint = roof ? "走近同事聊天，或点望远镜看风景。" : "点右下角的咖啡机，请同事喝一杯。";
   let label = roof ? "看风景" : "开始交谈";
@@ -1586,6 +1610,7 @@ const focusTimer = setupFocus({
     if (active !== focusing) {
       focusing = active;
       if (active) {
+        hello.restore();
         for (const id of ["elevator", "cinema", "garden", "sky", "shop", "plane"]) $("#" + id + "-dialog").close();
         if ((roof || playing || room) && !selected) changeRoom();
       }

@@ -4,6 +4,7 @@ import { expect, test } from "@playwright/test";
 import { createServer as createViteServer } from "vite";
 import ambient from "../../api/ambient.js";
 import chat from "../../api/chat.js";
+import hello from "../../api/hello.js";
 import group from "../../api/group.js";
 import consult from "../../api/consult.js";
 import status from "../../api/status.js";
@@ -15,6 +16,7 @@ const handlers = {
   "/api/ambient": ambient,
   "/api/chat": chat,
   "/api/group": group,
+  "/api/hello": hello,
   "/api/consult": consult,
   "/api/status": status,
 };
@@ -466,6 +468,40 @@ test("office band records and restores a beat without a microphone", async ({ pa
   await expect(page.locator("#band-record")).toHaveAttribute("aria-pressed","false");
   await page.click("#band-clear");
   await expect(first).toHaveAttribute("aria-pressed","false");
+});
+
+test("visit greetings require opt-in, approach the player and use one topic once per day across tabs", async ({ page, context }) => {
+  const state = freshState();
+  const at = Date.now() - 86400000;
+  state.residents.designer.memories = [{ kind:"topic", text:"音乐面试", at }];
+  state.residents.designer.history = [{ role:"user", content:"不要发送的私聊", at }];
+  await page.addInitScript(({state,key}) => {
+    if (!localStorage.getItem(key)) localStorage.setItem(key, JSON.stringify({state, generation:"hello", revision:0}));
+  }, {state, key:STORAGE_KEY});
+  const requests = [];
+  context.on("request", request => {
+    if (request.url().endsWith("/api/hello")) requests.push(request.postDataJSON());
+  });
+  await page.goto(url);
+  await expect(page.locator("#mode")).toContainText("演示模式");
+  await page.click("#open-explore");
+  await page.click("#open-hello");
+  await expect(page.locator("#hello-switch")).toHaveAttribute("aria-checked","false");
+  expect(requests).toHaveLength(0);
+  await page.click("#hello-switch");
+  await expect(page.locator("#hello-switch")).toHaveAttribute("aria-checked","true");
+  await page.keyboard.press("Escape");
+  await expect(page.locator("#hello-strip")).toContainText("音乐面试", { timeout: 20000 });
+  await page.click("#hello-answer");
+  await expect(page.locator("#chat-name")).toHaveText("王五");
+  await expect(page.locator("#messages")).toContainText("音乐面试");
+  await page.click("#close-chat");
+  await page.reload();
+  const other = await context.newPage();
+  await other.goto(url);
+  await expect(other.locator("#open-hello small")).toContainText("今天已问候");
+  await other.close();
+  expect(requests).toEqual([{ npcId:"designer", memory:{kind:"topic",text:"音乐面试"} }]);
 });
 
 test("starts a demo chat and remembers it after reload", async ({ page }) => {

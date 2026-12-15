@@ -1,0 +1,12 @@
+#hello-dialog p { font-size: 14px; line-height: 1.8; }
+#hello-switch { width: 100%; min-height: 44px; }
+#hello-switch[aria-checked=true] { background: #b6d4b0; }
+#hello-status { color: #fad89e; margin-bottom: 0; }
+#hello-strip:not([hidden]) {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 8px;
+  background: #304b40; padding: 12px; margin-bottom: 8px;
+  border-left: 4px solid #f7b578; border-radius: 4px;
+}
+#hello-strip div { flex: 1 1 220px; font-size: 14px; overflow-wrap: anywhere; }
+#hello-strip strong { color: #ffe7ac; display: block; margin-bottom: 4px; }
+#hello-strip button { min-height: 44px; }
