@@ -1,0 +1,28 @@
+const activities = [
+  ["avatar", "我的形象", "昵称、发型和衣服",
+    '<path fill="#ffca98" d="M3 3h6v5H3z"/><path fill="#ba7d59" d="M3 1h6v1h1v4H8V4H4v2H2V2h1z"/><path fill="#443e39" d="M4 5h1v1H4zm3 0h1v1H7z"/><path fill="#f29b7d" d="M2 8h8v1h1v3H1V9h1z"/>'],
+  ["cat", "橘猫视角", "钻桌底、踩键盘",
+    '<path fill="#ffb459" d="M1 1h2v1h1v1h4V2h1V1h2v8h-1v1H2V9H1z"/><path fill="#ffdfad" d="M4 7h4v1h1v2H3V8h1z"/><path fill="#56463c" d="M3 5h1v2H3zm5 0h1v2H8zM5 7h2v1H5z"/>'],
+  ["garden", "天台花箱", "播种、浇水和收花",
+    '<path fill="#93c682" d="M5 5h2v6H5zM2 6h3v2H2zm5 1h3v2H7z"/><path fill="#ffcb66" d="M4 1h4v1h2v3H8v1H4V5H2V2h2z"/><path fill="#ad6c42" d="M5 2h2v3H5z"/><path fill="#e88b68" d="M3 9h6v3H3z"/>'],
+  ["elevator", "神秘电梯", "楼层之间有颗星",
+    '<path fill="#9bbcb7" d="M1 4h10v8H1z"/><path fill="#39515c" d="M3 5h2v7H3zm4 0h2v7H7z"/><path fill="#ffd99a" d="M3 1h1v1h1v1H2V2h1zM7 1h3v1H9v1H8V2H7z"/>'],
+  ["achievements", "隐藏成就", "看看线索",
+    '<path fill="#e7785b" d="M2 1h3v5H2zm5 0h3v5H7z"/><path fill="#f9ca66" d="M4 4h4v1h2v5H8v1H4v-1H2V5h2z"/><path fill="#fff2b9" d="M5 6h2v1h1v1H7v1H5V8H4V7h1z"/>'],
+  ["collection", "收藏图鉴", "天气、物件和故事",
+    '<path fill="#7cb5d3" d="M1 2h10v9H1z"/><path fill="#ffe5ae" d="M2 1h3v1h1v8H5V9H2zm5 1h3v7H7z"/><path fill="#cd795a" d="M7 1h1v5H7z"/>'],
+  ["group", "同事群聊", "一起聊，随时接话",
+    '<path fill="#efa787" d="M5 5h7v6h-1v1h-1v-1H5z"/><path fill="#fbebc3" d="M0 1h10v7H3v1H1V8H0z"/><path fill="#40594d" d="M2 4h1v1H2zm2 0h1v1H4zm2 0h1v1H6z"/>'],
+];
+
+export const exploreMarkup = `
+<dialog id="explore-dialog" aria-labelledby="explore-title">
+  <div class="section-title"><h2 id="explore-title">探索小镇</h2><button class="quiet">关闭 ×</button></div>
+  <div id="explore-grid">
+    ${activities.map(([id, title, hint, icon]) => `
+      <button id="open-${id}" type="button">
+        <svg aria-hidden="true" viewBox="0 0 12 12" shape-rendering="crispEdges">${icon}</svg>
+        <strong>${title}</strong><small>${hint}</small>
+      </button>`).join("")}
+  </div>
+</dialog>`;

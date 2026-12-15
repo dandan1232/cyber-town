@@ -40,7 +40,7 @@ export const coffeeMarkup = `
   </div>
 </dialog>`;
 
-export function setupCoffee(onToggle) {
+export function setupCoffee(onToggle, getAvatar) {
   const dialog = document.querySelector("#coffee-dialog");
   const actions = dialog.querySelector("#coffee-actions");
   const close = () => dialog.close();
@@ -49,7 +49,7 @@ export function setupCoffee(onToggle) {
 
   function render(guest, answer) {
     const story = guest && coffeeTalk[guest.id];
-    drawCoffee(dialog.querySelector("canvas"), guest, !!answer);
+    drawCoffee(dialog.querySelector("canvas"), guest, !!answer, getAvatar());
     dialog.querySelector("#coffee-answer").textContent = answer ? `你说「${answer[0]}」` : "";
     dialog.querySelector("#coffee-speaker").textContent = guest?.name ?? "";
     dialog.querySelector("#coffee-line").textContent =
@@ -78,7 +78,7 @@ export function setupCoffee(onToggle) {
   };
 }
 
-function drawCoffee(canvas, guest, smiling) {
+function drawCoffee(canvas, guest, smiling, avatar) {
   const ctx = canvas.getContext("2d");
   const rect = (x, y, w, h, color) => {
     ctx.fillStyle = color;
@@ -117,15 +117,16 @@ function drawCoffee(canvas, guest, smiling) {
   rect(160, 12, 12, 7, "#7b9d57");
   rect(160, 25, 10, 5, "#52734c");
 
-  function person(x, color, hair, facing) {
+  function person(x, color, hair, facing, skin = "#f6bd87", style) {
     rect(x - 9, 34, 18, 12, color);
-    rect(x - 7, 18, 14, 16, "#f6bd87");
+    rect(x - 7, 18, 14, 16, skin);
     rect(x - 9, 15, 18, 7, hair);
-    rect(x - facing * 7 - 2, 21, 4, 7, hair);
+    rect(x - facing * 7 - 2, 21, 4, style === "bob" ? 13 : 7, hair);
+    if (style === "bun") rect(x - 6, 10, 8, 6, hair);
     rect(x + facing * 3 - 1, 25, smiling ? 4 : 2, smiling ? 1 : 3, dark);
     rect(x + facing - 1, 29, 3, 2, "#e58c6a");
   }
-  person(63, "#f39b79", "#a66a42", 1);
+  person(63, avatar.color, "#a66a42", 1, avatar.skin, avatar.hair);
   if (guest) person(117, guest.color, dark, -1);
   rect(0, 45, 180, 9, wood);
   rect(0, 45, 180, 5, "#e5a868");

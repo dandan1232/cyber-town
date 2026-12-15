@@ -3,10 +3,15 @@
 #explore-dialog, #avatar-dialog { max-width: 440px; padding: clamp(14px, 4vw, 24px); }
 #explore-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-top: 18px; }
 #explore-grid button {
-  background: #324c40; color: #fbeace; padding: 14px 10px; text-align: left;
+  display: grid; grid-template-columns: 24px 1fr; gap: 0 8px; align-items: center;
+  background: #324c40; color: #fbeace; padding: 12px 10px; text-align: left;
   border: 1px solid #54705b; box-shadow: 0 3px #152f24;
 }
-#explore-grid button:hover { background: #405f4e; border-color: var(--accent); }
+#explore-grid svg { width: 24px; height: 24px; }
+#explore-grid small { grid-column: 1 / -1; }
+#explore-grid #open-group { grid-column: 1 / -1; grid-template-columns: 24px auto 1fr; background: #4b4637; border-color: #837054; }
+#explore-grid #open-group small { grid-column: auto; text-align: right; margin: 0; color: #edd5af; }
+#explore-grid button:hover, #explore-grid #open-group:hover { background: #405f4e; border-color: var(--accent); }
 #explore-grid small, .avatar-card small { display: block; color: #c0d2bf; font-size: 12px; margin-top: 5px; font-weight: 400; }
 .avatar-card { display: grid; grid-template-columns: 32% 1fr; gap: 16px; align-items: center; margin: 15px 0; }
 .avatar-card canvas { width: 100%; image-rendering: pixelated; background: linear-gradient(#bdd6bf 82%, #93b18d 82%); border-radius: 6px; }

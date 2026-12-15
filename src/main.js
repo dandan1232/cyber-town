@@ -1,5 +1,6 @@
 import "./style.css";
 import "./avatar.css";
+import { exploreMarkup } from "./explore.js";
 import "./garden.css";
 import "./elevator.css";
 import "./group.css";
@@ -30,9 +31,8 @@ import {
   mergeMemories,
   returnGreeting,
 } from "../lib/memory.js";
-import { createWorld, nearestSceneTarget, canMove, officeCat, FLOWCHART, NOTICE_WALL, COFFEE } from "./world.js";
+import { createWorld, nearestSceneTarget, canMove, officeCat, FLOWCHART, NOTICE_WALL, COFFEE, OBSTACLES } from "./world.js";
 import { advancePuzzle, puzzleMarkup, setupPuzzle } from "./cat-puzzle.js";
-import { OBSTACLES } from "./world.js";
 import { catPlayTarget } from "./cat-play.js";
 import { consultMarkup, setupConsult } from "./consult.js";
 import { friendshipStories, hasFriendshipStory } from "./friendship.js";
@@ -138,18 +138,7 @@ ${elevatorMarkup}
 ${groupMarkup}
 ${achievementsMarkup}
 ${collectionMarkup}
-<dialog id="explore-dialog" aria-labelledby="explore-title">
-  <div class="section-title"><h2 id="explore-title">探索小镇</h2><button class="quiet">关闭 ×</button></div>
-  <div id="explore-grid">
-    <button id="open-avatar">我的形象<small>昵称、发型和衣服</small></button>
-    <button id="open-collection">收藏图鉴<small>天气、物件和故事</small></button>
-    <button id="open-achievements">隐藏成就<small>看看线索</small></button>
-    <button id="open-group">同事群聊<small>一起聊，随时接话</small></button>
-    <button id="open-elevator">神秘电梯<small>楼层之间有颗星</small></button>
-    <button id="open-garden">天台花箱<small>播种、浇水和收花</small></button>
-    <button id="open-cat">橘猫视角<small>钻桌底、踩键盘</small></button>
-  </div>
-</dialog>
+${exploreMarkup}
 <dialog id="sky-dialog" aria-labelledby="sky-heading">
   <div class="section-title">
     <h2 id="sky-heading">望远镜里的小镇</h2>
@@ -364,7 +353,7 @@ function renderDailyBoard(day = dailyDay()) {
   world.setCat(cat);
   const catHint = cat ? `${cat.name}今天在${cat.place}，点它或走近按 E 摸摸它。` : "";
   $("#cat-location").textContent = catHint;
-  $("#open-cat small").textContent = cat ? "扮演" + cat.name + "去捣乱" : "解开便签墙谜题后开启";
+  $("#open-cat small").textContent = playing ? "回到原来的位置" : cat ? "扮演" + cat.name + "去捣乱" : "先解开便签墙谜题";
   if (playing && !cat) setCatView(false);
   if (lamp?.placement !== "writing-desk" && flowchartDialog.open) flowchartDialog.close();
   scene.setAttribute("aria-label", secret ? "星空放映室。左边是电梯，中间有放映机，右边可以取电影票。" :
@@ -689,7 +678,7 @@ function openPuzzle() {
   puzzle.open();
 }
 $("#open-puzzle").onclick = openPuzzle;
-const openCoffee = setupCoffee(updateMovement);
+const openCoffee = setupCoffee(updateMovement, () => state.avatar);
 let petCount = 0, lastPet = 0;
 function petCat() {
   if (selected || !cat) return;
@@ -762,7 +751,7 @@ function setCatView(active) {
   world.playCat(playing);
   $("#room-name").textContent = playing ? "橘猫视角" : "共享办公室";
   $("#change-room").textContent = playing ? "变回自己" : "去天台";
-  $("#open-cat").firstChild.textContent = playing ? "变回自己" : "橘猫视角";
+  $("#open-cat strong").textContent = playing ? "变回自己" : "橘猫视角";
   renderDailyBoard();
   updateSceneStatus();
   scene.focus({ preventScroll: true });

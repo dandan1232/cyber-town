@@ -97,6 +97,14 @@ test("avatar choices persist across reload and appear in photos", async ({ page 
   await page.keyboard.press("Escape");
   await page.click("#open-photo");
   await expect(page.locator("#photo-dialog canvas")).toHaveAttribute("aria-label", /小松/);
+  await page.keyboard.press("Escape");
+  const scene = page.locator("#world");
+  const { width, height } = await scene.boundingBox();
+  await scene.click({ position: { x: width * 735 / 840, y: height * 382 / 560 } });
+  const coffee = page.locator("#coffee-dialog canvas");
+  await expect(coffee).toBeVisible();
+  expect(await scenePixel(coffee, 63, 32)).toEqual([201, 139, 97, 255]);
+  expect(await scenePixel(coffee, 63, 36)).toEqual([151, 195, 175, 255]);
 });
 
 test("cat view can hide, jump and tease without moving the human", async ({ page }) => {
