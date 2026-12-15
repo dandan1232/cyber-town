@@ -372,6 +372,39 @@ test("a rooftop visit supports its own movement, telescope and conversation with
   await expect(page.locator("#interact")).toContainText("和张三聊聊");
 });
 
+test("rooftop chat keeps the last office position and changes guests after a midnight conversation", async ({ page, context }) => {
+  const date = new Date(2026, 11, 15, 23, 59);
+  await page.clock.install({ time: date });
+  await page.clock.pauseAt(new Date(date.getTime() + 1000));
+  await page.goto(url);
+  await page.locator("#change-room").click();
+  const guest = await page.locator("#residents strong").textContent();
+  const other = await context.newPage();
+  await other.goto(url);
+  const position = { x: 380, y: 242 };
+  await other.evaluate(({ key, state }) => {
+    localStorage.setItem(key, JSON.stringify({ generation: "legacy", revision: 0, state }));
+  }, { key: STORAGE_KEY, state: { ...freshState(), player: position } });
+  await page.locator("#world").focus();
+  await page.keyboard.down("ArrowRight");
+  await page.clock.runFor(1720);
+  await page.keyboard.up("ArrowRight");
+  await page.keyboard.press("e");
+  await expect(page.locator("#chat-name")).toHaveText(guest);
+  await page.clock.fastForward(65000);
+  await expect(page.locator("#chat-name")).toHaveText(guest);
+  await page.locator("#message").fill("你好，夜景真美！");
+  await page.locator("#send").click();
+  await expect(page.locator("#messages .user")).toBeVisible();
+  const saved = await page.evaluate(key => JSON.parse(localStorage.getItem(key)).state, STORAGE_KEY);
+  expect(saved.player).toEqual(position);
+  await page.locator("#close-chat").click();
+  await page.clock.runFor(350);
+  const next = await page.locator("#residents strong").textContent();
+  expect(next).not.toBe(guest);
+  await expect(page.locator("#interact")).toContainText(next);
+});
+
 test("residents take breaks, pause with the scene and can chat at their new location", async ({ page }) => {
   const date = new Date(2026, 11, 15, 12);
   const state = freshState();

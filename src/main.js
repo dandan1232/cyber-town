@@ -621,6 +621,10 @@ const world = createWorld(scene, people, player, {
   onMove: queuePositionSave,
   onTick: routine.step,
 });
+function rooftopVisit(day, position = { ...ROOF_START }) {
+  const visitor = NPCS[((day % NPCS.length) + NPCS.length) % NPCS.length];
+  return { day, player: position, guest: { ...visitor, ...ROOF_GUEST, activity: "看风景" } };
+}
 function changeRoom() {
   if (selected) return toast("请先结束交谈。");
   if (focusing && !roof) return toast("暂停专注后，就能去天台了。");
@@ -628,8 +632,7 @@ function changeRoom() {
     roof = null;
   } else {
     savePosition();
-    const visitor = NPCS[dailyDay() % NPCS.length];
-    roof = { player: { ...ROOF_START }, guest: { ...visitor, ...ROOF_GUEST, activity: "看风景" } };
+    roof = rooftopVisit(dailyDay());
   }
   world.setRoof(roof);
   $("#room-name").textContent = roof ? "楼顶天台" : "共享办公室";
@@ -985,7 +988,7 @@ $("#chat-form").onsubmit = async (e) => {
         revision: latest.revision + 1,
         state: {
           ...latest.state,
-          player: { ...player },
+          player: roof ? latest.state.player : { ...player },
           residents: { ...latest.state.residents, [npc.id]: nextResident },
           logs: [
             ...latest.state.logs,
@@ -1089,12 +1092,18 @@ $("#reset").onclick = async () => {
 };
 function updateSceneStatus() {
   const now = new Date();
+  const day = dailyDay(now);
+  if (roof && roof.day !== day && !selected) {
+    roof = rooftopVisit(day, roof.player);
+    world.setRoof(roof);
+    renderResidents();
+    renderDailyBoard(day);
+  }
   for (const n of roof ? [roof.guest] : people) {
     const status = $("#activity-" + n.id);
     const text = " · " + n.activity;
     if (status && status.textContent !== text) status.textContent = text;
   }
-  const day = dailyDay(now);
   if (day !== boardDay) renderDailyBoard(day);
   const target = sceneTarget(day);
   let hint = roof ? "走近同事聊天，或点望远镜看风景。" : "点右下角的咖啡机，请同事喝一杯。";
