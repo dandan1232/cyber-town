@@ -1,0 +1,130 @@
+#group-dialog[open] {
+  display: grid;
+  grid-template-rows: auto minmax(88px, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr);
+  width: min(610px, calc(100% - 32px));
+  max-width: none;
+  height: min(680px, 88dvh, calc(var(--group-height, 100dvh) - 24px));
+  max-height: none;
+  padding: 0;
+  overscroll-behavior: contain;
+}
+#group-dialog .section-title {
+  padding: 8px 18px;
+  border-bottom: 1px solid var(--line);
+}
+#group-dialog button {
+  min-height: 44px;
+}
+#group-mode {
+  margin-right: auto;
+  font-size: 12px;
+  color: #c3d3a8;
+}
+#group-welcome,
+#group-log {
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 16px 20px;
+  background: #192f29;
+}
+#group-welcome {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+}
+.group-members {
+  display: flex;
+  justify-content: space-evenly;
+  width: min(100%, 390px);
+  margin: auto 0 6px;
+}
+.group-members .pixel-face {
+  margin: 0 auto 8px;
+}
+.group-members strong {
+  color: var(--resident-color);
+}
+.group-members small {
+  margin-top: 2px;
+}
+#group-example {
+  margin-bottom: auto;
+}
+#group-log {
+  position: relative;
+}
+#group-log:focus-visible {
+  outline-offset: -4px;
+}
+#group-log .message {
+  width: fit-content;
+  max-width: 90%;
+  margin: 0 0 12px;
+}
+#group-log .message:last-child,
+#group-log small {
+  margin: 0;
+}
+#group-log .user {
+  margin-left: auto;
+}
+#group-log .user small {
+  text-align: right;
+}
+#group-log .message p {
+  margin-top: 2px;
+  padding: 8px 12px;
+}
+#group-form {
+  border-top: 1px solid var(--line);
+  padding: 12px 20px max(12px, env(safe-area-inset-bottom));
+}
+#group-privacy,
+#group-status {
+  font-size: 12px;
+  line-height: 1.6;
+  color: #b5c4a9;
+  overflow-wrap: anywhere;
+}
+#group-privacy {
+  margin: 0 0 10px;
+}
+#group-message {
+  display: block;
+  min-height: 64px;
+  resize: none;
+}
+#group-form button {
+  flex-shrink: 0;
+}
+@media (max-width: 740px), (max-height: 500px) {
+  #group-dialog[open] {
+    position: fixed;
+    inset: var(--group-top, 0px) 0 auto;
+    margin: 0;
+    width: 100%;
+    height: var(--group-height, 100dvh);
+    border: 0;
+    border-radius: 0;
+  }
+  #group-dialog .section-title {
+    padding: max(4px, env(safe-area-inset-top)) 12px 4px;
+  }
+  #group-welcome,
+  #group-log {
+    padding: 12px;
+  }
+  #group-form {
+    padding: 8px 12px max(8px, env(safe-area-inset-bottom));
+  }
+  #group-message {
+    font-size: 16px;
+    height: 64px;
+    padding: 8px;
+  }
+  #group-form .form-footer {
+    margin-top: 6px;
+  }
+}

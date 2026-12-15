@@ -2,6 +2,8 @@ import "./style.css";
 import "./avatar.css";
 import "./garden.css";
 import "./elevator.css";
+import "./group.css";
+import { groupMarkup, setupGroup } from "./group.js";
 import { elevatorMarkup, setupElevator, secretTarget, SECRET_START, SECRET_EXIT } from "./elevator.js";
 import { setupGarden, gardenMarkup, advanceGarden, needsRain } from "./garden.js";
 import { avatarMarkup, setupAvatar } from "./avatar.js";
@@ -130,10 +132,12 @@ ${photoMarkup}
 ${avatarMarkup}
 ${gardenMarkup}
 ${elevatorMarkup}
+${groupMarkup}
 <dialog id="explore-dialog" aria-labelledby="explore-title">
   <div class="section-title"><h2 id="explore-title">探索小镇</h2><button class="quiet">关闭 ×</button></div>
   <div id="explore-grid">
     <button id="open-avatar">我的形象<small>昵称、发型和衣服</small></button>
+    <button id="open-group">同事群聊<small>一起聊，随时接话</small></button>
     <button id="open-elevator">神秘电梯<small>楼层之间有颗星</small></button>
     <button id="open-garden">天台花箱<small>播种、浇水和收花</small></button>
     <button id="open-cat">橘猫视角<small>钻桌底、踩键盘</small></button>
@@ -161,7 +165,7 @@ ${elevatorMarkup}
 </dialog>
 <dialog id="access-dialog" aria-labelledby="access-title">
   <div class="section-title"><h2 id="access-title">访问口令</h2><button id="close-access" type="button" class="quiet" aria-label="关闭访问口令">关闭 ×</button></div>
-  <p>输入口令后可以和伙伴交谈，也可以使用三人会诊。</p>
+  <p>输入口令后可以和伙伴交谈，也可以使用三人会诊和同事群聊。</p>
   <form id="access-form">
     <label for="access-key">小镇访问口令</label>
     <input id="access-key" type="password" autocomplete="off" required>
@@ -245,6 +249,7 @@ function syncSave(next) {
     $("#garden-dialog").close();
     $("#elevator-dialog").close();
     $("#cinema-dialog").close();
+    group.reset();
   }
   currentSave = next;
   state = { ...next.state, player };
@@ -832,6 +837,14 @@ function interactNearby(target = sceneTarget()) {
 }
 $("#close-flowchart").onclick = () => flowchartDialog.close();
 flowchartDialog.addEventListener("close", updateMovement);
+const group = setupGroup({
+  request: (body, signal) => api("group", { body, signal }),
+  onToggle: updateMovement,
+  onRound() {
+    if (mode === "offline") void connect();
+  },
+});
+shortcut("#open-group", group.open);
 setupConsult({
   request: (question, signal) => api("consult", { body: { question }, signal }),
   onToggle: updateMovement,

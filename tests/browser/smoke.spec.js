@@ -4,6 +4,7 @@ import { expect, test } from "@playwright/test";
 import { createServer as createViteServer } from "vite";
 import ambient from "../../api/ambient.js";
 import chat from "../../api/chat.js";
+import group from "../../api/group.js";
 import consult from "../../api/consult.js";
 import status from "../../api/status.js";
 import { CONSULT_NOTES_KEY } from "../../src/consult-notes.js";
@@ -13,6 +14,7 @@ import { freshState, STORAGE_KEY } from "../../src/storage.js";
 const handlers = {
   "/api/ambient": ambient,
   "/api/chat": chat,
+  "/api/group": group,
   "/api/consult": consult,
   "/api/status": status,
 };
@@ -176,6 +178,48 @@ test("the elevator remembers a secret screening and returns to the office", asyn
   await page.reload();
   await lift();
   await expect(half).toBeVisible();
+});
+
+test("group chat retries after unlocking and keeps only its own recent context in this page", async ({ page }) => {
+  process.env.APP_ACCESS_KEY = "group-test";
+  await page.setViewportSize({ width: 360, height: 740 });
+  const requests = [];
+  page.on("request", req => {
+    if (req.url().endsWith("/api/group")) requests.push(req.postDataJSON());
+  });
+  await page.goto(url);
+  await expect(page.locator("#access-entry")).toBeVisible();
+  await page.click("#open-explore");
+  await page.click("#open-group");
+  await page.click("#group-example");
+  await page.click("#group-send");
+  await expect(page.locator("#access-dialog")).toBeVisible();
+  await page.fill("#access-key", "group-test");
+  await page.click("#access-submit");
+  await expect(page.locator("#access-dialog")).toBeHidden();
+  await expect(page.locator("#group-message")).toHaveValue(/下午茶/);
+  await page.click("#group-send");
+  await expect(page.locator("#group-mode")).toHaveText("规则演示");
+  const log = page.locator("#group-log");
+  await expect(log).toContainText("乌龙茶");
+  await page.fill("#group-message", "冰的");
+  await page.keyboard.press("Enter");
+  await expect(log).toContainText("牛奶");
+  await expect(log.locator("[data-speaker]")).toHaveCount(8);
+  expect(requests).toHaveLength(2);
+  expect(requests[0]).toEqual({ message: expect.stringContaining("下午茶"), history: [] });
+  expect(requests[1].history).toHaveLength(1);
+  expect(requests[1].history[0].message).toBe(requests[0].message);
+  await page.fill("#group-message", "下一句");
+  await page.keyboard.press("Escape");
+  await page.click("#open-explore");
+  await page.click("#open-group");
+  await expect(page.locator("#group-message")).toHaveValue("下一句");
+  await page.reload();
+  await page.click("#open-explore");
+  await page.click("#open-group");
+  await expect(log.locator("[data-speaker]")).toHaveCount(0);
+  await expect(page.locator("#group-message")).toHaveValue("");
 });
 
 test("starts a demo chat and remembers it after reload", async ({ page }) => {
