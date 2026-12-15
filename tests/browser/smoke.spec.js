@@ -226,6 +226,43 @@ test.describe("coffee break", () => {
   });
 });
 
+test("a focus round brings the player downstairs, survives reload and leads to a coffee break", async ({ page }) => {
+  const date = new Date(2026, 11, 15, 12);
+  await page.clock.install({ time: date });
+  await page.clock.pauseAt(new Date(date.getTime() + 1000));
+  await page.goto(url);
+  const entry = page.locator("#open-focus");
+  const primary = page.locator("#focus-primary");
+  await page.locator("#change-room").click();
+  await entry.click();
+  await primary.click();
+  await expect(entry).toHaveText("25:00");
+  await expect(page.locator("#room-name")).toHaveText("共享办公室");
+  await page.locator("#close-focus").click();
+  await page.clock.fastForward(60000);
+  await expect(entry).toHaveText("24:00");
+  await expect(page.locator("#interact")).toContainText("查看计时");
+  expect(await scenePixel(page.locator("#world"), 214, 176)).toEqual([100, 131, 117, 255]);
+  await entry.click();
+  await primary.click();
+  await expect(entry).toHaveText("已暂停");
+  await page.reload();
+  await entry.click();
+  await expect(page.locator("#focus-time")).toHaveText("24:00");
+  await primary.click();
+  await expect(entry).toHaveText("24:00");
+  await page.clock.fastForward(24 * 60000);
+  await expect(entry).toHaveText("专注完成");
+  await page.locator("#focus-report summary").click();
+  await expect(page.locator("#focus-total")).toHaveText("1 轮 · 25 分钟");
+  await page.locator("#focus-coffee").click();
+  await expect(page.locator("#coffee-dialog")).toBeVisible();
+  await expect(entry).toHaveText("休 05:00");
+  await page.keyboard.press("Escape");
+  await page.clock.fastForward(5 * 60000);
+  await expect(entry).toHaveText("专注");
+});
+
 test("a rooftop visit supports its own movement, telescope and conversation without moving the office save", async ({ page }) => {
   const date = new Date(2026, 11, 15, 21);
   await page.clock.install({ time: date });

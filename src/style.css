@@ -246,6 +246,13 @@ p {
 #change-room {
   color: #ffe2ad;
 }
+#open-focus {
+  font-variant-numeric: tabular-nums;
+}
+#open-focus.timing {
+  background: #f2a080;
+  color: #24362d;
+}
 #sky-dialog canvas {
   width: 100%;
   margin-top: 12px;

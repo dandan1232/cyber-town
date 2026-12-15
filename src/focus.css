@@ -1,0 +1,135 @@
+#focus-dialog {
+  max-width: 438px;
+  padding: 14px clamp(14px, 4vw, 22px) 6px;
+  max-height: 90dvh;
+  overscroll-behavior: contain;
+}
+#focus-dialog button {
+  min-height: 44px;
+  padding: 8px;
+}
+#focus-dialog p {
+  margin: 10px 0;
+  line-height: 1.65;
+}
+#focus-dialog p:empty {
+  display: none;
+}
+.focus-display {
+  margin-top: 10px;
+  background: #142b25;
+  border: 2px solid #536754;
+  border-bottom: 0;
+  padding: 18px 8px;
+  display: flex;
+  align-items: center;
+  gap: 7%;
+  justify-content: center;
+}
+.focus-display svg {
+  width: 23%;
+  max-width: 80px;
+}
+#focus-phase {
+  color: #c4dbaa;
+  font-size: 13px;
+  letter-spacing: 2px;
+}
+#focus-time {
+  display: block;
+  color: #fff1c6;
+  font: bold clamp(40px, 11vw, 52px)/1.1 Consolas, monospace;
+}
+#focus-progress {
+  height: 6px;
+  margin: 0;
+  accent-color: var(--accent);
+}
+#focus-progress::-webkit-progress-value {
+  background: var(--accent);
+}
+#focus-note {
+  min-height: 3.3em;
+  color: #d8e3c8;
+}
+.focus-actions {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.focus-actions button {
+  flex: 1 0 76px;
+}
+.focus-actions .quiet {
+  border-color: #607759;
+}
+#focus-dialog fieldset {
+  margin: 16px 0;
+  border: 0;
+  padding: 0;
+  min-width: 0;
+}
+#focus-dialog legend {
+  padding: 0;
+  margin-bottom: 8px;
+  font-size: 14px;
+}
+#focus-dialog legend span {
+  color: #bacbb4;
+  margin-left: 8px;
+  font-size: 12px;
+}
+.focus-sounds {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
+}
+#focus-dialog [data-sound] {
+  padding-inline: 2px;
+  border-color: #53705b;
+  background: transparent;
+  font-weight: 400;
+  color: #d2dfc7;
+  font-size: 13px;
+}
+#focus-dialog [data-sound]:hover {
+  background: #31503e;
+}
+#focus-dialog [data-sound][aria-pressed="true"] {
+  background: #395540;
+  border-color: #c5dba2;
+  font-weight: bold;
+  color: #efffd8;
+}
+#focus-report {
+  padding: 0;
+  border-top: 1px solid #526450;
+}
+#focus-report summary {
+  padding: 14px 0;
+  min-height: 44px;
+}
+#focus-total {
+  float: right;
+  color: #ffca91;
+}
+.focus-paper {
+  padding: 12px 16px 4px;
+  margin-bottom: 12px;
+  background: #f3e6c0;
+  color: #293b31;
+  border-bottom: 4px solid #ae986c;
+}
+#focus-stamps:not(:empty) {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 8px;
+}
+#focus-stamps svg {
+  width: 22px;
+}
+#focus-warning,
+#focus-audio-error {
+  color: #ffc09f;
+}

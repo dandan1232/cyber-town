@@ -85,6 +85,7 @@ export function createWorld(canvas, npcs, player, { onInteract, onTalk, onMove, 
   let phase = daylightAt(new Date());
   let weather = "clear";
   let roof = null;
+  let working = false;
   let cat = null;
   let happyUntil = 0;
   const rect = (x, y, w, h, c) => {
@@ -203,8 +204,8 @@ export function createWorld(canvas, npcs, player, { onInteract, onTalk, onMove, 
     const dt = Math.min(elapsed, 0.04);
     last = t;
     frame = t;
-    if (enabled) {
-      if (!roof) onTick(elapsed);
+    if (enabled && !roof) onTick(elapsed);
+    if (enabled && !working) {
       let dx =
           Number(keys.has("d") || keys.has("ArrowRight")) -
           Number(keys.has("a") || keys.has("ArrowLeft")),
@@ -274,9 +275,31 @@ export function createWorld(canvas, npcs, player, { onInteract, onTalk, onMove, 
     text("休 息 区", 102, 474, labelColor, 13);
     text("咖 啡 角", 735, 445, labelColor, 13);
   }
+  function drawWorking(t) {
+    // The office position in the save stays untouched while the player is seated.
+    const y = !reduced && Math.floor(t / 330) % 2 ? 1 : 0;
+    rect(197, 189, 34, 6, "#445543");
+    rect(202, 159, 24, 25, "#f39b79");
+    rect(197, 155 + y, 6, 13, "#ebbc8a");
+    rect(225, 156 - y, 6, 13, "#ebbc8a");
+    rect(203, 138, 22, 21, "#a66a42");
+    rect(206, 135, 16, 6, "#c08046");
+    rect(205, 157, 18, 4, "#ebbc8a");
+    rect(199, 168, 30, 18, "#394d45");
+    rect(201, 169, 26, 13, "#648375");
+    text("你 · 专注中", 214, 211, "#203c2f", 13);
+    text("你 · 专注中", 213, 210, "#fff5cd", 13);
+  }
   function drawVisitors(t) {
     const present = roof ? [roof.guest] : npcs;
-    if (!roof && cat) drawOfficeCat(ctx, cat.x, cat.y, t < happyUntil ? "happy" : cat.pose);
+    const visiting = working && !reduced && Math.floor(t / 30000) % 2 === 0;
+    if (!roof && cat) drawOfficeCat(ctx, visiting ? 309 : cat.x, visiting ? 148 : cat.y,
+      t < happyUntil ? "happy" : visiting ? "sleep" : cat.pose);
+    if (working && !roof) {
+      drawWorking(t);
+      for (const n of present) person(n.x, n.y, n.color, n.name);
+      return;
+    }
     const nearby = roof ? roofTarget(roof) : nearestSceneTarget(player, npcs, lampPlacement === "writing-desk", cat);
     if (nearby) {
       ctx.strokeStyle = "#f9e6ba";
@@ -359,6 +382,7 @@ export function createWorld(canvas, npcs, player, { onInteract, onTalk, onMove, 
   addEventListener("blur", () => keys.clear());
   canvas.addEventListener("click", (e) => {
     canvas.focus();
+    if (working) return onInteract();
     const r = canvas.getBoundingClientRect();
     const x = ((e.clientX - r.left) * 840) / r.width,
       y = ((e.clientY - r.top) * 560) / r.height;
@@ -380,6 +404,10 @@ export function createWorld(canvas, npcs, player, { onInteract, onTalk, onMove, 
     setRoof(next) {
       roof = next;
       focusId = null;
+      keys.clear();
+    },
+    setWorking(value) {
+      working = value;
       keys.clear();
     },
     setEnabled(v) {

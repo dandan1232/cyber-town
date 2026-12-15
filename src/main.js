@@ -1,5 +1,7 @@
 import "./style.css";
 import "./coffee.css";
+import "./focus.css";
+import { focusMarkup, setupFocus } from "./focus.js";
 import { coffeeMarkup, setupCoffee } from "./coffee.js";
 import { daylightAt } from "./daylight.js";
 import { weatherAt, weatherNames } from "./weather.js";
@@ -70,6 +72,7 @@ document.querySelector("#app").innerHTML = `
   <canvas id="world" width="840" height="560" tabindex="0" aria-label="办公室游戏场景。使用WASD或方向键移动，靠近后按E交谈或查看物件。也可使用下方方向按钮。右下角的咖啡机可以请同事喝咖啡。"></canvas>
   <div class="town-actions" role="group" aria-label="小镇活动">
     <button type="button" id="change-room">去天台</button>
+    <button type="button" id="open-focus" aria-haspopup="dialog">专注</button>
   </div>
 </div>
 <div class="under-scene"><p><kbd>W A S D</kbd> / <kbd>↑ ↓ ← →</kbd> 移动 <span>·</span> <kbd>E</kbd> 交谈或查看 <span>·</span> <kbd>Esc</kbd> 关闭</p><span>进度保存在此浏览器</span></div>
@@ -106,6 +109,7 @@ document.querySelector("#app").innerHTML = `
 ${consultMarkup}
 ${puzzleMarkup}
 ${coffeeMarkup}
+${focusMarkup}
 <dialog id="sky-dialog" aria-labelledby="sky-heading">
   <div class="section-title">
     <h2 id="sky-heading">望远镜里的小镇</h2>
@@ -159,6 +163,7 @@ const player = { ...currentSave.state.player };
 const routine = createRoutine(NPCS);
 const people = routine.people;
 let roof = null;
+let focusing = false;
 if (!canMove(player.x, player.y)) Object.assign(player, freshState().player);
 let state = { ...currentSave.state, player };
 let lastPosition = { ...player };
@@ -607,6 +612,7 @@ const world = createWorld(scene, people, player, {
 });
 function changeRoom() {
   if (selected) return toast("请先结束交谈。");
+  if (focusing && !roof) return toast("暂停专注后，就能去天台了。");
   if (roof) {
     roof = null;
   } else {
@@ -651,6 +657,7 @@ function sceneTarget(day) {
 }
 function interactNearby(target = sceneTarget()) {
   if (selected) return toast("结束当前交谈后，就可以继续探索办公室。");
+  if (focusing) return focusTimer.open();
   if (target === ROOF_EXIT) return changeRoom();
   if (target === ROOF_VIEW) return lookThroughScope();
   if (target === COFFEE) return openCoffee();
@@ -674,6 +681,7 @@ setupConsult({
 });
 function openChat(n) {
   if (selected || busy) return;
+  if (focusing) return toast("暂停专注后，就能和同事聊天了。");
   if (!n) {
     toast("再靠近伙伴一点，就可以交谈。");
     return;
@@ -712,6 +720,7 @@ function closeChat() {
   }
   chatDrafts.set(selected.id, $("#message").value);
   selected = null;
+  if (roof && focusing) changeRoom();
   closeMemoryEditor();
   world.focus(null);
   $("#conversation").hidden = true;
@@ -749,7 +758,7 @@ addEventListener("keydown", (e) => {
 });
 for (const button of document.querySelectorAll("[data-move]")) {
   button.onpointerdown = (e) => {
-    if (selected || paused) return;
+    if (selected || paused || focusing) return;
     e.preventDefault();
     button.setPointerCapture(e.pointerId);
     world.keys.add(button.dataset.move);
@@ -1024,13 +1033,14 @@ function download(name, value) {
 $("#export-save").onclick = () => download("cyber-town-save.json", state);
 $("#export-log").onclick = () =>
   download("cyber-town-journal.json", state.logs);
-async function replaceProgress(state) {
+async function replaceProgress(state, resetFocus = false) {
   await updateSave(
     localStorage,
     navigator.locks,
     () => ({ generation: crypto.randomUUID(), revision: 0, state }),
     { replace: true },
   );
+  if (resetFocus) focusTimer.reset();
   location.reload();
 }
 $("#import-save").onchange = async (e) => {
@@ -1052,9 +1062,9 @@ $("#import-save").onchange = async (e) => {
   }
 };
 $("#reset").onclick = async () => {
-  if (confirm("确定清除本浏览器的对话、记忆、好感度、谜题和小事记录吗？建议先导出存档。")) {
+  if (confirm("确定清除对话、记忆、好感度、谜题、小事和番茄钟记录吗？小镇存档不含番茄钟记录。")) {
     try {
-      await replaceProgress(freshState());
+      await replaceProgress(freshState(), true);
     } catch {
       toast("重置未成功：浏览器无法写入存档，原有进度已保留。");
     }
@@ -1074,6 +1084,9 @@ function updateSceneStatus() {
   let label = roof ? "看风景" : "开始交谈";
   if (selected) {
     hint = `正在与${selected.name}交谈`;
+  } else if (focusing) {
+    hint = "正在专注，计时结束后一起喝咖啡。";
+    label = "查看计时";
   } else if (target === ROOF_EXIT) {
     hint = "门后就是办公室。";
     label = "下楼";
@@ -1099,8 +1112,8 @@ function updateSceneStatus() {
   }
   $("#proximity").textContent = hint;
   const action = $("#interact");
-  action.disabled = !!selected || !target;
-  action.setAttribute("aria-haspopup", [FLOWCHART, NOTICE_WALL, COFFEE, ROOF_VIEW].includes(target) ? "dialog" : "false");
+  action.disabled = !!selected || (!focusing && !target);
+  action.setAttribute("aria-haspopup", focusing || [FLOWCHART, NOTICE_WALL, COFFEE, ROOF_VIEW].includes(target) ? "dialog" : "false");
   action.querySelector("span").textContent = label;
   const phase = daylightAt(now);
   const auto = weatherAt(now);
@@ -1114,6 +1127,28 @@ function updateSceneStatus() {
     minute: "2-digit",
   });
 }
+const focusTimer = setupFocus({
+  onToggle: updateMovement,
+  onChange({ active, label, invite }) {
+    $("#open-focus").textContent = label;
+    $("#open-focus").classList.toggle("timing", active || !!invite);
+    if (active !== focusing) {
+      focusing = active;
+      if (active && roof && !selected) changeRoom();
+      world.setWorking(active);
+      updateSceneStatus();
+    }
+    if (invite && !$("#focus-dialog").open) toast(invite);
+  },
+  onCoffee() {
+    if (roof) changeRoom();
+    openCoffee();
+  },
+});
+$("#open-focus").onclick = () => {
+  if (selected) return toast("结束交谈后，就可以打开番茄钟了。");
+  focusTimer.open();
+};
 $("#weather").onchange = updateSceneStatus;
 updateSceneStatus();
 setInterval(updateSceneStatus, 300);
