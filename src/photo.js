@@ -20,9 +20,8 @@ export const photoMarkup = `
   <small>照片只在本机生成，不含聊天、记忆和留言。</small>
 </dialog>`;
 
-function portrait(ctx, x, y, { id, color }) {
+export function portrait(ctx, x, y, { id, color, skin = "#f5bf8e", hair: style }) {
   const hair = id === "you" ? "#a66a42" : "#37443d";
-  const skin = "#f5bf8e";
   const dark = "#253735";
   const rect = (a, b, w, h, c) => {
     ctx.fillStyle = c;
@@ -40,6 +39,11 @@ function portrait(ctx, x, y, { id, color }) {
   rect(-7, -34, 14, 2, hair);
   rect(-9, -26, 3, 4, hair);
   rect(6, -26, 3, 4, hair);
+  if (style === "bun") rect(-4, -39, 8, 6, hair);
+  if (style === "bob") {
+    rect(-10, -28, 3, 12, hair);
+    rect(7, -28, 3, 12, hair);
+  }
   rect(-5, -24, 2, 2, dark);
   rect(3, -24, 2, 2, dark);
   rect(-7, -21, 3, 1, "#ee8968");
@@ -75,11 +79,11 @@ export function setupPhoto({ capture, onToggle }) {
   function compose() {
     ctx.fillStyle = "#f9edca";
     ctx.fillRect(0, 0, canvas.width, canvas.height);
-    const { place, weather, daylight, cat } = capture(ctx);
+    const { place, weather, daylight, cat, avatar } = capture(ctx);
     const now = new Date();
     const date = [now.getFullYear(), now.getMonth() + 1, now.getDate()].map(v => String(v).padStart(2, "0")).join(".");
     const group = NPCS.filter(n => picker.value === "all" || n.id === picker.value);
-    group.splice(1, 0, { id: "you", name: "你", color: "#f39b79" });
+    group.splice(1, 0, { ...avatar, id: "you" });
     const includeCat = cat && pet.checked;
     pet.parentElement.hidden = !cat;
     const left = 444 - (group.length - 1) * 56 - (includeCat ? 48 : 0);

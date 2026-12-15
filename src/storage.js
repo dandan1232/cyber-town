@@ -4,6 +4,7 @@ import { normalizeDailyChoices } from "./daily.js";
 import { hasFriendshipStory } from "./friendship.js";
 import { normalizePuzzle } from "./cat-puzzle.js";
 import { canMove } from "./world.js";
+import { normalizeAvatar } from "./avatar.js";
 export const STORAGE_KEY = `cyber-town:save:v${BROWSER_SAVE_VERSION}`;
 export const PREVIOUS_STORAGE_KEYS = ["cyber-town:save:v2", "cyber-town:save"];
 export const LEGACY_STORAGE_KEY = "cyber-town:v1";
@@ -13,6 +14,7 @@ export function freshState() {
   return {
     version: 1,
     player: { x: 310, y: 245 },
+    avatar: normalizeAvatar(),
     residents: Object.fromEntries(
       NPCS.map((n) => [n.id, { affinity: 0, history: [], memories: [] }]),
     ),
@@ -25,6 +27,7 @@ export function validateState(value) {
   if (!value || value.version !== 1) throw new Error("存档版本不支持");
   const validTime = (at) => Number.isFinite(at) && at > 0 && at <= maxDateTimestamp;
   const state = freshState();
+  state.avatar = normalizeAvatar(value.avatar);
   for (const npc of NPCS) {
     const record = value.residents?.[npc.id];
     if (!record || !Number.isFinite(record.affinity))

@@ -1,4 +1,6 @@
 import "./style.css";
+import "./avatar.css";
+import { avatarMarkup, setupAvatar } from "./avatar.js";
 import "./coffee.css";
 import "./focus.css";
 import "./letters.css";
@@ -76,6 +78,7 @@ document.querySelector("#app").innerHTML = `
   <canvas id="world" width="840" height="560" tabindex="0" aria-label="办公室游戏场景。使用WASD或方向键移动，靠近后按E交谈或查看物件。也可使用下方方向按钮。右下角的咖啡机可以请同事喝咖啡。"></canvas>
   <div class="town-actions" role="group" aria-label="小镇活动">
     <button type="button" id="change-room">去天台</button>
+    <button type="button" id="open-explore" aria-haspopup="dialog">探索</button>
     <button type="button" id="open-photo" aria-haspopup="dialog">合影</button>
     <button type="button" id="open-focus" aria-haspopup="dialog">专注</button>
     <button type="button" id="open-letters" aria-haspopup="dialog">留言<span id="unread" aria-live="polite"></span></button>
@@ -118,6 +121,13 @@ ${coffeeMarkup}
 ${focusMarkup}
 ${lettersMarkup}
 ${photoMarkup}
+${avatarMarkup}
+<dialog id="explore-dialog" aria-labelledby="explore-title">
+  <div class="section-title"><h2 id="explore-title">探索小镇</h2><button class="quiet">关闭 ×</button></div>
+  <div id="explore-grid">
+    <button id="open-avatar">我的形象<small>昵称、发型和衣服</small></button>
+  </div>
+</dialog>
 <dialog id="sky-dialog" aria-labelledby="sky-heading">
   <div class="section-title">
     <h2 id="sky-heading">望远镜里的小镇</h2>
@@ -219,9 +229,11 @@ function syncSave(next) {
     if (selected && !busy) closeChat();
     $("#cat-puzzle").close();
     $("#letters-dialog").close();
+    $("#avatar-dialog").close();
   }
   currentSave = next;
   state = { ...next.state, player };
+  world.setAvatar(state.avatar);
   if (contentChanged) {
     renderLogs();
     renderResidents();
@@ -254,6 +266,16 @@ async function writeProgress(change) {
   }
   syncSave(change(latest));
   return false;
+}
+
+function updateTown(change) {
+  const generation = currentSave.generation;
+  return writeProgress((latest) => {
+    if (latest.generation !== generation) throw new SaveConflict("存档已更换，请重新操作。");
+    const next = change(latest.state);
+    if (next === latest.state) return latest;
+    return { ...latest, revision: latest.revision + 1, state: next };
+  });
 }
 
 function savePosition() {
@@ -616,11 +638,38 @@ function petCat() {
   toast(`${cat.name}蹭了蹭你，${cat.line}`);
 }
 const world = createWorld(scene, people, player, {
+  avatar: state.avatar,
   onInteract: interactNearby,
   onTalk: openChat,
   onMove: queuePositionSave,
   onTick: routine.step,
 });
+const explore = $("#explore-dialog");
+$("#open-explore").onclick = () => {
+  if (selected) return toast("结束交谈后，就可以探索小镇了。");
+  explore.showModal();
+  updateMovement();
+};
+explore.querySelector(".quiet").onclick = () => explore.close();
+explore.addEventListener("close", updateMovement);
+function shortcut(id, action) {
+  $(id).onclick = () => {
+    explore.close();
+    action();
+  };
+}
+shortcut("#open-avatar", setupAvatar({
+  read: () => state.avatar,
+  onToggle: updateMovement,
+  async save(avatar) {
+    try {
+      const saved = await updateTown(latest => ({ ...latest, avatar }));
+      toast(saved ? "新形象已保存，去拍张合影吧。" : storageProblem);
+    } catch (error) {
+      toast(error.message);
+    }
+  },
+}));
 function rooftopVisit(day, position = { ...ROOF_START }) {
   const visitor = NPCS[((day % NPCS.length) + NPCS.length) % NPCS.length];
   return { day, player: position, guest: { ...visitor, ...ROOF_GUEST, activity: "看风景" } };

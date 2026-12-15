@@ -1,0 +1,21 @@
+#open-explore { color: #ffdbad; background: #564742; border-color: #9d755d; }
+.town-actions #open-focus.timing, .town-actions #change-room { flex-basis: 10px; white-space: nowrap; }
+#explore-dialog, #avatar-dialog { max-width: 440px; padding: clamp(14px, 4vw, 24px); }
+#explore-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-top: 18px; }
+#explore-grid button {
+  background: #324c40; color: #fbeace; padding: 14px 10px; text-align: left;
+  border: 1px solid #54705b; box-shadow: 0 3px #152f24;
+}
+#explore-grid button:hover { background: #405f4e; border-color: var(--accent); }
+#explore-grid small, .avatar-card small { display: block; color: #c0d2bf; font-size: 12px; margin-top: 5px; font-weight: 400; }
+.avatar-card { display: grid; grid-template-columns: 32% 1fr; gap: 16px; align-items: center; margin: 15px 0; }
+.avatar-card canvas { width: 100%; image-rendering: pixelated; background: linear-gradient(#bdd6bf 82%, #93b18d 82%); border-radius: 6px; }
+#avatar-name { width: 100%; padding: 8px; color: #fff4ca; background: #142e25; border-radius: 5px; border: 1px solid #65836e; margin: 6px 0; }
+#avatar-dialog fieldset { display: flex; gap: 5px; border: 0; padding: 0; margin: 12px 0; min-width: 0; }
+#avatar-dialog legend { font-size: 14px; }
+#avatar-dialog fieldset label { position: relative; cursor: pointer; flex: 1; padding: 5px 2px; }
+#avatar-dialog fieldset input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+#avatar-dialog fieldset span { display: grid; place-items: center; height: 36px; background: var(--swatch, #385948); border-radius: 4px; font-size: 14px; }
+#avatar-dialog :checked + span { outline: 2px solid #fff3c4; outline-offset: 2px; }
+#avatar-dialog input:focus-visible + span { box-shadow: inset 0 0 0 3px #0c332d; }
+#avatar-dialog [type=submit] { width: 100%; min-height: 44px; }

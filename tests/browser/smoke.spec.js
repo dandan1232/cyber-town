@@ -73,6 +73,30 @@ test.afterEach(() => {
   delete process.env.APP_ACCESS_KEY;
 });
 
+test("avatar choices persist across reload and appear in photos", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 740 });
+  await page.goto(url);
+  async function open() {
+    await page.click("#open-explore");
+    await page.click("#open-avatar");
+  }
+  await open();
+  await page.fill("#avatar-name", "小松");
+  await page.click("#avatar-dialog [title=丸子头]");
+  await page.click("#avatar-dialog [title=小麦]");
+  await page.click("#avatar-dialog [title=薄荷]");
+  await page.click("#avatar-dialog [type=submit]");
+  await expect(page.locator("#avatar-dialog")).not.toBeVisible();
+  await page.reload();
+  await open();
+  await expect(page.locator("#avatar-name")).toHaveValue("小松");
+  for (const title of ["丸子头", "小麦", "薄荷"])
+    await expect(page.locator(`#avatar-dialog [aria-label="${title}"]`)).toBeChecked();
+  await page.keyboard.press("Escape");
+  await page.click("#open-photo");
+  await expect(page.locator("#photo-dialog canvas")).toHaveAttribute("aria-label", /小松/);
+});
+
 test("starts a demo chat and remembers it after reload", async ({ page }) => {
   const introduction = "我叫小雨，我在做一个社区工具预约网页。";
   const thread = page.locator("#messages");

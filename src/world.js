@@ -72,7 +72,7 @@ export function nearestSceneTarget(player, npcs, hasFlowchart, cat) {
   return target;
 }
 
-export function createWorld(canvas, npcs, player, { onInteract, onTalk, onMove, onTick }) {
+export function createWorld(canvas, npcs, player, { avatar, onInteract, onTalk, onMove, onTick }) {
   const ctx = canvas.getContext("2d");
   const keys = new Set();
   let last = 0,
@@ -185,12 +185,15 @@ export function createWorld(canvas, npcs, player, { onInteract, onTalk, onMove, 
     rect(x - 14, y + 1, 28, 7, "#182d29");
     ctx.globalAlpha = 1;
     rect(x - 10, y - 21, 20, 22, color);
-    rect(x - 9, y - 44, 18, 20, "#ebbc8a");
+    const skin = isPlayer ? avatar.skin : "#ebbc8a";
+    rect(x - 9, y - 44, 18, 20, skin);
     rect(x - 11, y - 46, 22, 9, isPlayer ? "#a66a42" : "#39443a");
-    rect(x - 11, y - 39, 5, 7, "#39443a");
+    rect(x - 11, y - 39, 5, 7, isPlayer ? "#a66a42" : "#39443a");
+    if (isPlayer && avatar.hair === "bob") rect(x - 12, y - 39, 7, 18, "#a66a42");
+    if (isPlayer && avatar.hair === "bun") rect(x - 8, y - 52, 11, 8, "#a66a42");
     rect(x + 3, y - 34, 3, 3, "#26342f");
-    rect(x - 14, y - 18, 5, 13, "#ebbc8a");
-    rect(x + 9, y - 18, 5, 13, "#ebbc8a");
+    rect(x - 14, y - 18, 5, 13, skin);
+    rect(x + 9, y - 18, 5, 13, skin);
     rect(x - 9, y + 1, 7, 8, "#243c3b");
     rect(x + 3, y + 1, 7, 8, "#243c3b");
     if (isPlayer) {
@@ -279,16 +282,18 @@ export function createWorld(canvas, npcs, player, { onInteract, onTalk, onMove, 
     // The office position in the save stays untouched while the player is seated.
     const y = !reduced && Math.floor(t / 330) % 2 ? 1 : 0;
     rect(197, 189, 34, 6, "#445543");
-    rect(202, 159, 24, 25, "#f39b79");
-    rect(197, 155 + y, 6, 13, "#ebbc8a");
-    rect(225, 156 - y, 6, 13, "#ebbc8a");
+    rect(202, 159, 24, 25, avatar.color);
+    rect(197, 155 + y, 6, 13, avatar.skin);
+    rect(225, 156 - y, 6, 13, avatar.skin);
     rect(203, 138, 22, 21, "#a66a42");
     rect(206, 135, 16, 6, "#c08046");
-    rect(205, 157, 18, 4, "#ebbc8a");
+    rect(205, 157, 18, 4, avatar.skin);
+    if (avatar.hair === "bob") rect(202, 152, 24, 11, "#a66a42");
+    if (avatar.hair === "bun") rect(209, 129, 10, 8, "#a66a42");
     rect(199, 168, 30, 18, "#394d45");
     rect(201, 169, 26, 13, "#648375");
-    text("你 · 专注中", 214, 211, "#203c2f", 13);
-    text("你 · 专注中", 213, 210, "#fff5cd", 13);
+    text(avatar.name + " · 专注中", 214, 211, "#203c2f", 13);
+    text(avatar.name + " · 专注中", 213, 210, "#fff5cd", 13);
   }
   function drawVisitors(t) {
     const present = roof ? [roof.guest] : npcs;
@@ -316,7 +321,7 @@ export function createWorld(canvas, npcs, player, { onInteract, onTalk, onMove, 
     }
     for (const n of [
       ...present,
-      { ...(roof?.player ?? player), color: "#f39b79", name: "你", player: true },
+      { ...(roof?.player ?? player), color: avatar.color, name: avatar.name, player: true },
     ].sort((a, b) => a.y - b.y))
       person(n.x, n.y, n.color || "#83abb1", n.name, n.player);
     for (const n of present) {
@@ -406,7 +411,10 @@ export function createWorld(canvas, npcs, player, { onInteract, onTalk, onMove, 
       drawBackground(frame);
       target.drawImage(canvas, 24, 24);
       drawVisitors(frame);
-      return { place: roof ? "楼顶天台" : "共享办公室", weather, daylight: phase.label, cat };
+      return { place: roof ? "楼顶天台" : "共享办公室", weather, daylight: phase.label, cat, avatar };
+    },
+    setAvatar(next) {
+      avatar = next;
     },
     setRoof(next) {
       roof = next;
