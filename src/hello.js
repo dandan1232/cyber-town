@@ -85,6 +85,13 @@ export function setupHello({ people, player, read, ready, talk, request, onToggl
     visit = null;
     strip.hidden = true;
   }
+  // A change of scene should not consume an unanswered invitation or make a second request.
+  function suspend() {
+    if (!visit) return;
+    const { npc, topic, day, result, returning, answered } = visit;
+    restore();
+    if (!returning && !answered) visit = { npc, topic, day, result, elapsed: 0 };
+  }
   function cancel() {
     pending?.abort();
     pending = null;
@@ -164,6 +171,7 @@ export function setupHello({ people, player, read, ready, talk, request, onToggl
     } else if (visit.returning) restore();
     else {
       if (strip.hidden) {
+        visit.shown = true;
         npc.line = result.greeting;
         strip.querySelector("strong").textContent = npc.name + " · " +
           (result.mode === "ai" ? "AI 问候" : "本地问候");
@@ -204,12 +212,16 @@ export function setupHello({ people, player, read, ready, talk, request, onToggl
   });
   render();
   return {
-    check, step, restore, goBack,
+    check, step, suspend, goBack,
     greeting(id) {
-      return visit?.npc.id === id && !visit.returning && visit.path &&
-        visit.index >= visit.path.length && valid(visit.topic) ? visit.result.greeting : "";
+      return visit?.npc.id === id && visit.shown && !visit.returning && valid(visit.topic)
+        ? visit.result.greeting : "";
     },
-    hide() { strip.hidden = true; },
+    hide(id) {
+      if (visit?.npc.id !== id || !visit.shown) return suspend();
+      visit.answered = true;
+      strip.hidden = true;
+    },
     reset() {
       dialog.close();
       cancel();

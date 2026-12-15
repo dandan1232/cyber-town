@@ -809,7 +809,7 @@ function setCatView(active) {
   if (active && !cat) return openPuzzle();
   if (active && (roof || room)) changeRoom();
   if (active) {
-    hello.restore();
+    hello.suspend();
     savePosition();
   }
   playing = active ? { ...player, perch: null } : null;
@@ -832,7 +832,7 @@ function visitFloor(floor) {
   if (playing) setCatView(false);
   if (focusing && floor !== "office") return toast("先暂停专注，再出发吧。");
   if (!roof && !room) savePosition();
-  hello.restore();
+  hello.suspend();
   room?.leave?.();
   roof = floor === "roof" ? rooftopVisit(dailyDay()) : null;
   if (roof) discover(currentWeather());
@@ -1083,14 +1083,14 @@ function openChat(n) {
     return;
   }
   const pos = roof?.player ?? player;
-  if (Math.hypot(n.x - pos.x, n.y - pos.y) >= 82) {
+  if (!hello.greeting(n.id) && Math.hypot(n.x - pos.x, n.y - pos.y) >= 82) {
     world.focus(n.id);
     $("#world").focus({ preventScroll: true });
     toast(`先走到${n.name}身边，再${mobileChat.matches ? "点击交谈按钮" : "按 E 或点击交谈"}。`);
     return;
   }
   selected = n;
-  hello.hide();
+  hello.hide(n.id);
   $("#friendship-story").open = false;
   $("#message").value = chatDrafts.get(n.id) ?? "";
   const today = new Date().toDateString();
@@ -1617,7 +1617,7 @@ const focusTimer = setupFocus({
     if (active !== focusing) {
       focusing = active;
       if (active) {
-        hello.restore();
+        hello.suspend();
         for (const id of ["elevator", "cinema", "garden", "sky", "shop", "plane"]) $("#" + id + "-dialog").close();
         if ((roof || playing || room) && !selected) changeRoom();
       }

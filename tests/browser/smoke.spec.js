@@ -532,6 +532,46 @@ test("memoir screens the player's milestones without private chat text", async (
   await expect(page.locator("#memoir-count")).toHaveText(/^1\s*\//);
 });
 
+test("a greeting survives a trip upstairs mid-walk and can be answered after moving away", async ({ page }) => {
+  const state = freshState();
+  const now = new Date(2026, 11, 18, 14);
+  state.residents.designer.memories = [{ kind:"interest", text:"画猫", at:+now - 86400000 }];
+  await page.clock.install({ time:now });
+  await page.clock.pauseAt(new Date(+now + 1000));
+  await page.addInitScript(({state,key}) => {
+    localStorage.setItem(key, JSON.stringify({state, generation:"return", revision:0}));
+  }, {state, key:STORAGE_KEY});
+  let requests = 0;
+  await page.route("**/api/hello", route => {
+    requests++;
+    return route.fulfill({ json:{ mode:"demo", greeting:"今天想画哪只猫？" } });
+  });
+  await page.goto(url);
+  await expect(page.locator("#mode")).toContainText("演示模式");
+  await page.click("#open-explore");
+  await page.click("#open-hello");
+  await page.click("#hello-switch");
+  await expect(page.locator("#hello-switch")).toHaveAttribute("aria-checked","true");
+  await page.keyboard.press("Escape");
+  const response = page.waitForResponse(res => res.url().endsWith("/api/hello"));
+  await page.clock.runFor(350);
+  await response;
+  await page.clock.runFor(760);
+  await expect(page.locator("#activity-designer")).toContainText("来打招呼");
+  await page.click("#change-room");
+  await page.clock.runFor(300);
+  await page.click("#change-room");
+  await page.clock.runFor(4300);
+  await expect(page.locator("#hello-strip")).toContainText("今天想画哪只猫");
+  await page.keyboard.down("ArrowLeft");
+  await page.clock.runFor(1100);
+  await page.keyboard.up("ArrowLeft");
+  await page.click("#hello-answer");
+  await expect(page.locator("#chat-name")).toHaveText("王五");
+  await expect(page.locator("#messages")).toContainText("今天想画哪只猫");
+  expect(requests).toBe(1);
+});
+
 test("starts a demo chat and remembers it after reload", async ({ page }) => {
   const introduction = "我叫小雨，我在做一个社区工具预约网页。";
   const thread = page.locator("#messages");
