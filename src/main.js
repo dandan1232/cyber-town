@@ -4,6 +4,7 @@ import { coffeeMarkup, setupCoffee } from "./coffee.js";
 import { daylightAt } from "./daylight.js";
 import { weatherAt, weatherNames } from "./weather.js";
 import { createRoutine } from "./routine.js";
+import { roofTarget, ROOF_EXIT, ROOF_START, ROOF_GUEST, ROOF_VIEW } from "./rooftop.js";
 import { BROWSER_SAVE_VERSION, NPCS, relationship } from "../lib/world.js";
 import {
   identifyMemories,
@@ -67,6 +68,9 @@ document.querySelector("#app").innerHTML = `
     </div>
   </details>
   <canvas id="world" width="840" height="560" tabindex="0" aria-label="办公室游戏场景。使用WASD或方向键移动，靠近后按E交谈或查看物件。也可使用下方方向按钮。右下角的咖啡机可以请同事喝咖啡。"></canvas>
+  <div class="town-actions" role="group" aria-label="小镇活动">
+    <button type="button" id="change-room">去天台</button>
+  </div>
 </div>
 <div class="under-scene"><p><kbd>W A S D</kbd> / <kbd>↑ ↓ ← →</kbd> 移动 <span>·</span> <kbd>E</kbd> 交谈或查看 <span>·</span> <kbd>Esc</kbd> 关闭</p><span>进度保存在此浏览器</span></div>
 <div class="touch-pad" aria-label="移动控制"><button data-move="ArrowUp" aria-label="向上移动">↑</button><div><button data-move="ArrowLeft" aria-label="向左移动">←</button><button data-move="ArrowDown" aria-label="向下移动">↓</button><button data-move="ArrowRight" aria-label="向右移动">→</button></div></div>
@@ -102,6 +106,14 @@ document.querySelector("#app").innerHTML = `
 ${consultMarkup}
 ${puzzleMarkup}
 ${coffeeMarkup}
+<dialog id="sky-dialog" aria-labelledby="sky-heading">
+  <div class="section-title">
+    <h2 id="sky-heading">望远镜里的小镇</h2>
+    <button type="button" class="quiet" aria-label="收起望远镜">关闭 ×</button>
+  </div>
+  <canvas width="480" height="216" aria-label="天台对面的钟楼与街区"></canvas>
+  <p></p>
+</dialog>
 <dialog id="flowchart-dialog" aria-labelledby="flowchart-title">
   <div class="section-title"><h2 id="flowchart-title">共用桌上的流程图</h2><button id="close-flowchart" type="button" class="quiet" aria-label="关闭流程图">关闭 ×</button></div>
   <figure class="flowchart-paper">
@@ -146,6 +158,7 @@ try {
 const player = { ...currentSave.state.player };
 const routine = createRoutine(NPCS);
 const people = routine.people;
+let roof = null;
 if (!canMove(player.x, player.y)) Object.assign(player, freshState().player);
 let state = { ...currentSave.state, player };
 let lastPosition = { ...player };
@@ -266,7 +279,8 @@ function renderDailyBoard(day = dailyDay()) {
   const catHint = cat ? `${cat.name}今天在${cat.place}，点它或走近按 E 摸摸它。` : "";
   $("#cat-location").textContent = catHint;
   if (lamp?.placement !== "writing-desk" && flowchartDialog.open) flowchartDialog.close();
-  scene.setAttribute("aria-label", sceneLabel + (lamp?.description ?? "") + catHint);
+  scene.setAttribute("aria-label", roof ? `天台。左边的门通往办公室，中间有望远镜，${roof.guest.name}在右边等你。` :
+    sceneLabel + (lamp?.description ?? "") + catHint);
   const today = resolveDailyChoice(state.dailyChoices.find((entry) => entry.day === day));
   const previous = resolveDailyChoice(state.dailyChoices.findLast((entry) => entry.day < day));
   const story = today?.story ?? dailyStory(day);
@@ -364,8 +378,10 @@ function renderLogs() {
     $("#logs").textContent = "你来到了小镇。找到一位伙伴，打个招呼吧。";
 }
 function renderResidents() {
+  $("#residents-panel h2").textContent = roof ? "天台上的伙伴" : "办公室的伙伴";
+  $("#residents-panel .counter").textContent = roof ? "01" : "03";
   $("#residents").replaceChildren();
-  for (const n of people) {
+  for (const n of roof ? [roof.guest] : people) {
     const r = state.residents[n.id];
     const button = document.createElement("button");
     button.className = "resident";
@@ -589,15 +605,54 @@ const world = createWorld(scene, people, player, {
   onMove: queuePositionSave,
   onTick: routine.step,
 });
+function changeRoom() {
+  if (selected) return toast("请先结束交谈。");
+  if (roof) {
+    roof = null;
+  } else {
+    savePosition();
+    const visitor = NPCS[dailyDay() % NPCS.length];
+    roof = { player: { ...ROOF_START }, guest: { ...visitor, ...ROOF_GUEST, activity: "看风景" } };
+  }
+  world.setRoof(roof);
+  $("#room-name").textContent = roof ? "楼顶天台" : "共享办公室";
+  $("#change-room").textContent = roof ? "回办公室" : "去天台";
+  $("#daily-board").hidden = !!roof;
+  $("#open-puzzle").hidden = !!roof;
+  renderResidents();
+  renderDailyBoard();
+  updateSceneStatus();
+  scene.focus({ preventScroll: true });
+}
+$("#change-room").onclick = changeRoom;
+const skyDialog = $("#sky-dialog");
+skyDialog.querySelector("button").onclick = () => skyDialog.close();
+skyDialog.addEventListener("close", updateMovement);
+function lookThroughScope() {
+  const ctx = skyDialog.querySelector("canvas").getContext("2d");
+  ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(scene, 218, 23, 240, 108, 0, 0, 480, 216);
+  skyDialog.querySelector("p").textContent = ({
+    清晨: "钟楼顶上的红灯还亮着。第一班电车正穿过楼群，去接第一批上班的人。",
+    白天: "钟楼斜对面有家面包店。站在这里看，排队的人只有一粒芝麻那么大。",
+    黄昏: "太阳快要落到屋顶后面了。再过一会儿，对面就会一扇窗、一扇窗地亮起来。",
+    夜晚: "钟楼边有一扇窗，总在整点熄灯。张三说，那家人睡得比他的定时任务还准。",
+  })[daylightAt(new Date()).label];
+  skyDialog.showModal();
+  updateMovement();
+}
 function updateMovement() {
   world.setEnabled(!paused && !selected && !document.querySelector("dialog[open]"));
 }
 function sceneTarget(day) {
+  if (roof) return roofTarget(roof);
   const lamp = dailyLampFollowUp(state.dailyChoices, day);
   return nearestSceneTarget(player, people, lamp?.placement === "writing-desk", cat);
 }
 function interactNearby(target = sceneTarget()) {
   if (selected) return toast("结束当前交谈后，就可以继续探索办公室。");
+  if (target === ROOF_EXIT) return changeRoom();
+  if (target === ROOF_VIEW) return lookThroughScope();
   if (target === COFFEE) return openCoffee();
   if (cat && target === cat) return petCat();
   if (target === NOTICE_WALL) return openPuzzle();
@@ -623,7 +678,8 @@ function openChat(n) {
     toast("再靠近伙伴一点，就可以交谈。");
     return;
   }
-  if (Math.hypot(n.x - state.player.x, n.y - state.player.y) >= 82) {
+  const pos = roof?.player ?? player;
+  if (Math.hypot(n.x - pos.x, n.y - pos.y) >= 82) {
     world.focus(n.id);
     $("#world").focus({ preventScroll: true });
     toast(`先走到${n.name}身边，再${mobileChat.matches ? "点击交谈按钮" : "按 E 或点击交谈"}。`);
@@ -1006,7 +1062,7 @@ $("#reset").onclick = async () => {
 };
 function updateSceneStatus() {
   const now = new Date();
-  for (const n of people) {
+  for (const n of roof ? [roof.guest] : people) {
     const status = $("#activity-" + n.id);
     const text = " · " + n.activity;
     if (status && status.textContent !== text) status.textContent = text;
@@ -1014,10 +1070,16 @@ function updateSceneStatus() {
   const day = dailyDay(now);
   if (day !== boardDay) renderDailyBoard(day);
   const target = sceneTarget(day);
-  let hint = "点右下角的咖啡机，请同事喝一杯。";
-  let label = "开始交谈";
+  let hint = roof ? "走近同事聊天，或点望远镜看风景。" : "点右下角的咖啡机，请同事喝一杯。";
+  let label = roof ? "看风景" : "开始交谈";
   if (selected) {
     hint = `正在与${selected.name}交谈`;
+  } else if (target === ROOF_EXIT) {
+    hint = "门后就是办公室。";
+    label = "下楼";
+  } else if (target === ROOF_VIEW) {
+    hint = "远处的钟楼清晰可见。";
+    label = "看风景";
   } else if (target === COFFEE) {
     hint = "咖啡刚刚煮好，想邀请谁？";
     label = "请喝咖啡";
@@ -1031,14 +1093,14 @@ function updateSceneStatus() {
     hint = "共用桌上有一张手画的流程图。";
     label = "查看流程图";
   } else if (target) {
-    hint = target.id === "engineer" && !state.residents.engineer.history.length
+    hint = !roof && target.id === "engineer" && !state.residents.engineer.history.length
       ? "张三在旁边，正向你打招呼。" : `${target.name}就在身边，打个招呼吧`;
     label = `和${target.name}聊聊`;
   }
   $("#proximity").textContent = hint;
   const action = $("#interact");
   action.disabled = !!selected || !target;
-  action.setAttribute("aria-haspopup", [FLOWCHART, NOTICE_WALL, COFFEE].includes(target) ? "dialog" : "false");
+  action.setAttribute("aria-haspopup", [FLOWCHART, NOTICE_WALL, COFFEE, ROOF_VIEW].includes(target) ? "dialog" : "false");
   action.querySelector("span").textContent = label;
   const phase = daylightAt(now);
   const auto = weatherAt(now);

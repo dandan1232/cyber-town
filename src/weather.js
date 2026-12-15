@@ -3,6 +3,7 @@ import { dailyDay } from "./daily.js";
 export const weatherNames = { clear: "晴天", rain: "小雨", storm: "雷雨", snow: "下雪" };
 const forecast = ["clear", "rain", "clear", "storm", "rain", "clear", "snow", "clear", "rain", "snow", "rain"];
 const lines = {
+  night: ["月亮出来了，去走两步？", "数一数，还有几家亮着灯？", "今晚的天空像深蓝色绒布。"],
   clear: ["太阳出来了，去走两步？", "晒过太阳的椅子真暖和。", "云朵今天像一排小面包。"],
   rain: ["雨滴敲玻璃，像键盘声。", "我在门边多放了一把伞。", "雨把对面的招牌揉开了。"],
   storm: ["这声雷比我的闹铃管用。", "等雨小点，我们一起走。", "刚才的闪电像棵倒着的树。"],
@@ -14,8 +15,8 @@ export function weatherAt(now) {
   return forecast[((slot % forecast.length) + forecast.length) % forecast.length];
 }
 
-export function weatherLine(weather, index) {
-  return lines[weather][index];
+export function weatherLine(weather, index, phase) {
+  return lines[weather === "clear" && phase.label === "夜晚" ? "night" : weather][index];
 }
 
 // A small, repeatable particle field. The office clips this to its window panes.

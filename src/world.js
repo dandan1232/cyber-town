@@ -1,6 +1,7 @@
 import { drawOfficeCat } from "./cat-art.js";
 import { daylightAt, drawDaylight } from "./daylight.js";
-import { weatherLine } from "./weather.js";
+import { precipitation, weatherLine } from "./weather.js";
+import { canWalkRoof, drawRooftop, roofTarget, ROOF_EXIT, ROOF_VIEW } from "./rooftop.js";
 
 export const WIDTH = 840,
   HEIGHT = 560;
@@ -83,6 +84,7 @@ export function createWorld(canvas, npcs, player, { onInteract, onTalk, onMove, 
   let lampPlacement = null;
   let phase = daylightAt(new Date());
   let weather = "clear";
+  let roof = null;
   let cat = null;
   let happyUntil = 0;
   const rect = (x, y, w, h, c) => {
@@ -202,7 +204,7 @@ export function createWorld(canvas, npcs, player, { onInteract, onTalk, onMove, 
     last = t;
     frame = t;
     if (enabled) {
-      onTick(elapsed);
+      if (!roof) onTick(elapsed);
       let dx =
           Number(keys.has("d") || keys.has("ArrowRight")) -
           Number(keys.has("a") || keys.has("ArrowLeft")),
@@ -212,9 +214,21 @@ export function createWorld(canvas, npcs, player, { onInteract, onTalk, onMove, 
       const len = Math.hypot(dx, dy) || 1;
       dx = (dx / len) * 150 * dt;
       dy = (dy / len) * 150 * dt;
-      if (canMove(player.x + dx, player.y)) player.x += dx;
-      if (canMove(player.x, player.y + dy)) player.y += dy;
-      if (dx || dy) onMove();
+      const pos = roof?.player ?? player;
+      const walkable = roof ? canWalkRoof : canMove;
+      if (walkable(pos.x + dx, pos.y)) pos.x += dx;
+      if (walkable(pos.x, pos.y + dy)) pos.y += dy;
+      if (!roof && (dx || dy)) onMove();
+    }
+    drawBackground(t);
+    drawVisitors(t);
+    requestAnimationFrame(draw);
+  }
+  function drawBackground(t) {
+    if (roof) {
+      drawRooftop(ctx, phase, weather, t, reduced);
+      precipitation(ctx, weather, t, reduced, WIDTH, HEIGHT);
+      return;
     }
     rect(0, 0, 840, 560, "#a4ac88");
     rect(0, 0, 840, 85, "#d7d1ad");
@@ -259,13 +273,18 @@ export function createWorld(canvas, npcs, player, { onInteract, onTalk, onMove, 
     const labelColor = phase.label === "夜晚" ? "#f4efcb" : "#354937";
     text("休 息 区", 102, 474, labelColor, 13);
     text("咖 啡 角", 735, 445, labelColor, 13);
-    if (cat) drawOfficeCat(ctx, cat.x, cat.y, t < happyUntil ? "happy" : cat.pose);
-    const nearby = nearestSceneTarget(player, npcs, lampPlacement === "writing-desk", cat);
+  }
+  function drawVisitors(t) {
+    const present = roof ? [roof.guest] : npcs;
+    if (!roof && cat) drawOfficeCat(ctx, cat.x, cat.y, t < happyUntil ? "happy" : cat.pose);
+    const nearby = roof ? roofTarget(roof) : nearestSceneTarget(player, npcs, lampPlacement === "writing-desk", cat);
     if (nearby) {
       ctx.strokeStyle = "#f9e6ba";
       ctx.lineWidth = 2;
       ctx.setLineDash([5, 5]);
-      if (nearby === NOTICE_WALL) ctx.strokeRect(359, 8, 122, 70);
+      if (nearby === ROOF_EXIT) ctx.strokeRect(57, 284, 86, 114);
+      else if (nearby === ROOF_VIEW) ctx.strokeRect(389, 235, 62, 65);
+      else if (nearby === NOTICE_WALL) ctx.strokeRect(359, 8, 122, 70);
       else if (nearby === COFFEE) ctx.strokeRect(675, 314, 120, 111);
       else if (nearby === cat) ctx.strokeRect(cat.x - 24, cat.y - 40, 48, 45);
       else if (nearby === FLOWCHART) ctx.strokeRect(nearby.x - 13, nearby.y - 10, 26, 21);
@@ -273,25 +292,25 @@ export function createWorld(canvas, npcs, player, { onInteract, onTalk, onMove, 
       ctx.setLineDash([]);
     }
     for (const n of [
-      ...npcs,
-      { ...player, color: "#f39b79", name: "你", player: true },
+      ...present,
+      { ...(roof?.player ?? player), color: "#f39b79", name: "你", player: true },
     ].sort((a, b) => a.y - b.y))
       person(n.x, n.y, n.color || "#83abb1", n.name, n.player);
-    for (const n of npcs) {
+    for (const n of present) {
       if (
         n.id === focusId ||
-        (!focusId && Math.floor(t / 5000) % 3 === npcs.indexOf(n))
+        (!focusId && Math.floor(t / 5000) % present.length === present.indexOf(n))
       ) {
         const words = (
           n.line ||
-          (Math.floor(t / 15000) % 2 === 0 && weatherLine(weather, npcs.indexOf(n))) ||
+          ((roof || Math.floor(t / 15000) % 2 === 0) && weatherLine(weather, npcs.findIndex(p => p.id === n.id), phase)) ||
           ambient?.[n.id] ||
           n.greeting ||
           "今天也有新鲜事发生。"
         ).slice(0, 19);
         const w = Math.min(280, words.length * 13 + 24);
         let left = n.x - w / 2;
-        if (cat && Math.abs(cat.y - (n.y - 70)) < 45) {
+        if (!roof && cat && Math.abs(cat.y - (n.y - 70)) < 45) {
           left = cat.x < n.x ? Math.max(left, cat.x + 26) : Math.min(left, cat.x - 26 - w);
         }
         left = Math.min(WIDTH - w - 6, Math.max(6, left));
@@ -300,7 +319,6 @@ export function createWorld(canvas, npcs, player, { onInteract, onTalk, onMove, 
         rect(n.x - 3, n.y - 65, 6, 5, "#f5edce");
       }
     }
-    requestAnimationFrame(draw);
   }
   addEventListener("keydown", (e) => {
     const active = document.activeElement;
@@ -344,6 +362,12 @@ export function createWorld(canvas, npcs, player, { onInteract, onTalk, onMove, 
     const r = canvas.getBoundingClientRect();
     const x = ((e.clientX - r.left) * 840) / r.width,
       y = ((e.clientY - r.top) * 560) / r.height;
+    if (roof) {
+      if (x >= 55 && x <= 145 && y >= 275 && y <= 400) return onInteract(ROOF_EXIT);
+      if (x >= 378 && x <= 460 && y >= 225 && y <= 312) return onInteract(ROOF_VIEW);
+      if (Math.hypot(roof.guest.x - x, roof.guest.y - 18 - y) < 42) onTalk(roof.guest);
+      return;
+    }
     if (x >= 355 && x <= 485 && y < 84) return onInteract(NOTICE_WALL);
     if (cat && Math.hypot(cat.x - x, cat.y - 18 - y) < 38) return onInteract(cat);
     const n = npcs.find((n) => Math.hypot(n.x - x, n.y - 18 - y) < 39);
@@ -353,6 +377,11 @@ export function createWorld(canvas, npcs, player, { onInteract, onTalk, onMove, 
   requestAnimationFrame(draw);
   return {
     keys,
+    setRoof(next) {
+      roof = next;
+      focusId = null;
+      keys.clear();
+    },
     setEnabled(v) {
       enabled = v;
       keys.clear();

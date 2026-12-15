@@ -226,6 +226,41 @@ p {
   image-rendering: pixelated;
   outline-offset: -4px;
 }
+.town-actions {
+  display: flex;
+  gap: 6px;
+  margin-top: 7px;
+}
+.town-actions button {
+  flex: 1;
+  padding: 8px 4px;
+  color: #e6e8ce;
+  font-size: 13px;
+  background: #344e40;
+  border: 1px solid #59725b;
+  border-radius: 4px;
+}
+.town-actions button:hover {
+  background: #47604d;
+}
+#change-room {
+  color: #ffe2ad;
+}
+#sky-dialog canvas {
+  width: 100%;
+  margin-top: 12px;
+  image-rendering: pixelated;
+}
+#sky-dialog p {
+  margin-bottom: 0;
+}
+@media (max-width: 740px), (pointer: coarse) {
+  .town-actions button, #sky-dialog button {
+    min-height: 44px;
+    font-size: 12px;
+  }
+  .town-actions { gap: 4px; }
+}
 .scene-action {
   display: flex;
   align-items: center;

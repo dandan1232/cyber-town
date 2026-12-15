@@ -226,6 +226,45 @@ test.describe("coffee break", () => {
   });
 });
 
+test("a rooftop visit supports its own movement, telescope and conversation without moving the office save", async ({ page }) => {
+  const date = new Date(2026, 11, 15, 21);
+  await page.clock.install({ time: date });
+  await page.clock.pauseAt(new Date(date.getTime() + 1000));
+  await page.goto(url);
+  const room = page.locator("#change-room");
+  const scene = page.locator("#world");
+  const travel = async (key, ms) => {
+    await scene.focus();
+    await page.keyboard.down(key);
+    await page.clock.runFor(ms);
+    await page.keyboard.up(key);
+    await page.clock.runFor(330);
+  };
+  await room.click();
+  await expect(scene).toHaveAttribute("aria-label", /天台。左边的门/);
+  await expect(page.locator("#residents .resident")).toHaveCount(1);
+  const guest = await page.locator("#residents strong").textContent();
+  await travel("ArrowRight", 960);
+  await travel("ArrowUp", 490);
+  await page.keyboard.press("e");
+  await expect(page.locator("#sky-dialog")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await travel("ArrowRight", 850);
+  await page.keyboard.press("e");
+  await expect(page.locator("#chat-name")).toHaveText(guest);
+  await page.getByRole("button", { name: "结束对话" }).click();
+  await room.click();
+  await expect(page.locator("#interact")).toContainText("和张三聊聊");
+  await room.click();
+  await travel("ArrowLeft", 1100);
+  await page.keyboard.press("e");
+  await expect(room).toHaveText("去天台");
+  await expect(page.locator("#residents .resident")).toHaveCount(3);
+  await room.click();
+  await page.reload();
+  await expect(page.locator("#interact")).toContainText("和张三聊聊");
+});
+
 test("residents take breaks, pause with the scene and can chat at their new location", async ({ page }) => {
   const date = new Date(2026, 11, 15, 12);
   const state = freshState();
