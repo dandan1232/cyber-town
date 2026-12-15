@@ -226,6 +226,37 @@ test.describe("coffee break", () => {
   });
 });
 
+test("the local clock changes the window light and follows the lamp at night", async ({ page }) => {
+  const date = deskLampDate();
+  date.setHours(7);
+  await page.setViewportSize({ width: 320, height: 800 });
+  await page.clock.setFixedTime(date);
+  await page.goto(url);
+  const scene = page.locator("#world");
+  const clock = page.locator("#clock");
+  for (const [hour, label, sky] of [
+    [7, "清晨", [137, 203, 209, 255]],
+    [12, "白天", [147, 197, 205, 255]],
+    [18, "黄昏", [212, 123, 121, 255]],
+    [21, "夜晚", [34, 54, 87, 255]],
+  ]) {
+    date.setHours(hour);
+    await page.clock.setFixedTime(date);
+    await expect(clock).toContainText(label);
+    await expect.poll(() => scenePixel(scene, 138, 23)).toEqual(sky);
+  }
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  const warmLight = [255, 241, 171, 255];
+  expect(await scenePixel(scene, 641, 135)).toEqual(warmLight);
+  await page.locator("#daily-board summary").click();
+  await page.getByRole("button", { name: "把台灯移到共用写字桌" }).click();
+  await expect(page.locator("#daily-result")).toBeVisible();
+  date.setDate(date.getDate() + 1);
+  await page.clock.setFixedTime(date);
+  await expect.poll(() => scenePixel(scene, 377, 344)).toEqual(warmLight);
+  expect(await scenePixel(scene, 641, 135)).not.toEqual(warmLight);
+});
+
 test("moves the lamp and adds a resident greeting on the next local date", async ({ page }) => {
   const date = deskLampDate();
   await page.clock.setFixedTime(date);

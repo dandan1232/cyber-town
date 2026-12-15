@@ -1,4 +1,5 @@
 import { drawOfficeCat } from "./cat-art.js";
+import { daylightAt, drawDaylight } from "./daylight.js";
 
 export const WIDTH = 840,
   HEIGHT = 560;
@@ -81,6 +82,7 @@ export function createWorld(canvas, npcs, player, { onInteract, onTalk, onMove }
   let ambient = {};
   let focusId = null;
   let lampPlacement = null;
+  let phase = daylightAt(new Date());
   let cat = null;
   let happyUntil = 0;
   const rect = (x, y, w, h, c) => {
@@ -191,6 +193,7 @@ export function createWorld(canvas, npcs, player, { onInteract, onTalk, onMove }
     if (isPlayer) {
       text("▼", x, y - 54, "#f39b79", 15);
     }
+    text(name, x + 1, y + 27, "#314438", 14);
     text(name, x, y + 26, isPlayer ? "#faf3d6" : "#eef0d7", 14);
   }
   function draw(t) {
@@ -250,8 +253,10 @@ export function createWorld(canvas, npcs, player, { onInteract, onTalk, onMove }
     plant(780, 133);
     plant(770, 489);
     plant(70, 493);
-    text("休 息 区", 102, 474, "#445f4b", 13);
-    text("咖 啡 角", 735, 445, "#445f4b", 13);
+    drawDaylight(ctx, phase, lampPlacement);
+    const labelColor = phase.label === "夜晚" ? "#f4efcb" : "#354937";
+    text("休 息 区", 102, 474, labelColor, 13);
+    text("咖 啡 角", 735, 445, labelColor, 13);
     if (cat) drawOfficeCat(ctx, cat.x, cat.y, t < happyUntil ? "happy" : cat.pose);
     const nearby = nearestSceneTarget(player, npcs, lampPlacement === "writing-desk", cat);
     if (nearby) {
@@ -352,6 +357,9 @@ export function createWorld(canvas, npcs, player, { onInteract, onTalk, onMove }
     },
     setLamp(placement) {
       lampPlacement = placement;
+    },
+    setDaylight(next) {
+      phase = next;
     },
     setCat(next) {
       cat = next;

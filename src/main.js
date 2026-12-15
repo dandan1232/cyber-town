@@ -1,6 +1,7 @@
 import "./style.css";
 import "./coffee.css";
 import { coffeeMarkup, setupCoffee } from "./coffee.js";
+import { daylightAt } from "./daylight.js";
 import { BROWSER_SAVE_VERSION, NPCS, relationship } from "../lib/world.js";
 import {
   identifyMemories,
@@ -37,7 +38,7 @@ document.querySelector("#app").innerHTML = `
   <div class="game-chrome">
     <button type="button" class="quiet consult-entry" id="open-consult" aria-haspopup="dialog">三人会诊</button>
     <button type="button" class="quiet consult-entry" id="open-puzzle" aria-haspopup="dialog">便签墙谜题</button>
-    <span id="clock"></span>
+    <span id="clock"><span id="daylight"></span> <time></time></span>
     <button id="pause" class="quiet" aria-pressed="false">暂停移动</button>
   </div>
   <div class="scene-action"><span id="proximity">探索办公室，走近一位伙伴</span><button id="interact" disabled><span>开始交谈</span> <kbd>E</kbd></button></div>
@@ -1016,7 +1017,10 @@ function updateSceneStatus() {
   action.disabled = !!selected || !target;
   action.setAttribute("aria-haspopup", [FLOWCHART, NOTICE_WALL, COFFEE].includes(target) ? "dialog" : "false");
   action.querySelector("span").textContent = label;
-  $("#clock").textContent = now.toLocaleTimeString("zh-CN", {
+  const phase = daylightAt(now);
+  world.setDaylight(phase);
+  $("#daylight").textContent = phase.label;
+  $("#clock time").textContent = now.toLocaleTimeString("zh-CN", {
     hour: "2-digit",
     minute: "2-digit",
   });

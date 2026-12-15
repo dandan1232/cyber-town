@@ -195,6 +195,22 @@ p {
   margin-left: auto;
   font-variant-numeric: tabular-nums;
 }
+@media (max-width: 370px) {
+  .topbar .brand {
+    white-space: nowrap;
+  }
+  .game-column .under-scene p span {
+    margin-inline: 2px;
+  }
+  .game-frame .game-chrome {
+    padding-inline: 0;
+    gap: 4px;
+  }
+  #clock {
+    display: grid;
+    text-align: center;
+  }
+}
 .scene-action button {
   flex: none;
 }
@@ -1186,6 +1202,9 @@ summary {
   }
   .game-frame {
     padding: 4px;
+  }
+  .daily-board {
+    padding: 0;
   }
   .scene-action {
     font-size: 11px;
