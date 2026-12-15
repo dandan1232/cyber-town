@@ -410,6 +410,39 @@ test("a paper plane flies from the roof and delivers an unread reply the next mo
   await expect(page.locator("#unread")).toHaveText("");
 });
 
+test("the printer mystery unlocks a cat ending and remembers it through a replay", async ({ page }) => {
+  const state = freshState();
+  state.catPuzzle = { asked: ["engineer","product","designer"], solved:true, name:"饭团", joinedDay:dailyDay() };
+  await page.addInitScript(({ state, key }) => {
+    if (!localStorage.getItem(key)) localStorage.setItem(key, JSON.stringify({state, generation:"case", revision:0}));
+  }, { state, key: STORAGE_KEY });
+  await page.goto(url);
+  const printer = async () => {
+    const scene = page.locator("#world");
+    const { width, height } = await scene.boundingBox();
+    await scene.click({ position: { x: width * 71 / 840, y: height * 225 / 560 } });
+  };
+  await printer();
+  await expect(page.locator("[data-witness=engineer]")).toBeVisible();
+  for (const id of ["engineer", "designer", "product"]) {
+    await page.click("[data-witness=" + id + "]");
+  }
+  await expect(page.locator("[data-ending=stairs]")).toBeVisible();
+  await expect(page.locator("[data-ending=cat]")).toBeHidden();
+  await page.click("#close-mystery");
+  await page.click("#open-explore");
+  await page.click("#open-cat");
+  await printer();
+  await page.click("[data-ending=cat]");
+  await expect(page.locator("#mystery-outcome")).toContainText("猫爪签收");
+  await page.click("#mystery-replay");
+  await expect(page.locator("#mystery-inspect")).toBeVisible();
+  await page.reload();
+  await page.click("#open-explore");
+  await page.click("#open-mystery");
+  await expect(page.locator("#mystery-endings")).toContainText("1 / 3");
+});
+
 test("starts a demo chat and remembers it after reload", async ({ page }) => {
   const introduction = "我叫小雨，我在做一个社区工具预约网页。";
   const thread = page.locator("#messages");

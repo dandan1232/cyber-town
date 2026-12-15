@@ -5,6 +5,8 @@ import "./garden.css";
 import "./elevator.css";
 import "./group.css";
 import "./books.css";
+import "./mystery.css";
+import { mysteryMarkup, setupMystery, advanceMystery } from "./mystery.js";
 import "./plane.css";
 import { setupPlane, planeMarkup, advancePlane, hasPlaneReply } from "./plane.js";
 import "./shop.css";
@@ -39,7 +41,7 @@ import {
   mergeMemories,
   returnGreeting,
 } from "../lib/memory.js";
-import { createWorld, nearestSceneTarget, canMove, officeCat, FLOWCHART, NOTICE_WALL, COFFEE, OBSTACLES } from "./world.js";
+import { createWorld, nearestSceneTarget, canMove, officeCat, FLOWCHART, NOTICE_WALL, COFFEE, PRINTER, OBSTACLES } from "./world.js";
 import { advancePuzzle, puzzleMarkup, setupPuzzle } from "./cat-puzzle.js";
 import { catPlayTarget } from "./cat-play.js";
 import { consultMarkup, setupConsult } from "./consult.js";
@@ -146,6 +148,7 @@ ${elevatorMarkup}
 ${groupMarkup}
 ${achievementsMarkup}
 ${collectionMarkup}
+${mysteryMarkup}
 ${planeMarkup}
 ${shopMarkup}
 ${homeMarkup}
@@ -257,6 +260,7 @@ function syncSave(next) {
     $("#avatar-dialog").close();
     $("#garden-dialog").close();
     $("#plane-dialog").close();
+    $("#mystery-dialog").close();
     $("#gifts-dialog").close();
     home.leave();
     $("#shop-dialog").close();
@@ -281,6 +285,7 @@ function syncSave(next) {
     collection.render();
     gifts.render();
     plane.render();
+    mystery.render();
     if (!replaced) {
       const before = earned(previous);
       const badge = earned(state).find(item => !before.includes(item));
@@ -706,6 +711,13 @@ function openPuzzle() {
   puzzle.open();
 }
 $("#open-puzzle").onclick = openPuzzle;
+function investigate(action) {
+  return updateTown(latest => {
+    const mystery = advanceMystery(latest.mystery, action);
+    return mystery === latest.mystery ? latest : { ...latest, mystery };
+  });
+}
+const mystery = setupMystery({ read: () => state.mystery, save: investigate, onToggle: updateMovement });
 const openCoffee = setupCoffee(updateMovement, () => state.avatar);
 let petCount = 0, lastPet = 0;
 function petCat() {
@@ -742,6 +754,7 @@ function shortcut(id, action) {
 }
 const collection = setupCollection({ read: () => state, onToggle: updateMovement });
 shortcut("#open-collection", collection.open);
+shortcut("#open-mystery", mystery.open);
 function remember(field, id) {
   if (state[field].includes(id)) return;
   void updateTown(latest => latest[field].includes(id) ? latest :
@@ -969,6 +982,7 @@ function updateMovement() {
   world.setEnabled(!paused && !selected && !document.querySelector("dialog[open]"));
 }
 function sceneTarget(day) {
+  if (playing && Math.hypot(playing.x - PRINTER.x, playing.y - PRINTER.y) < 68) return PRINTER;
   if (playing) return catPlayTarget(playing, OBSTACLES, people);
   if (room) return room.target(room.x, room.y);
   if (roof) return roofTarget(roof);
@@ -978,6 +992,11 @@ function sceneTarget(day) {
 function interactNearby(target = sceneTarget()) {
   if (selected) return toast("结束当前交谈后，就可以继续探索办公室。");
   if (focusing) return focusTimer.open();
+  if (target === PRINTER) {
+    mystery.open();
+    void investigate({ type: playing ? "paw" : "inspect" }).catch(error => toast(error.message));
+    return;
+  }
   if (playing) {
     world.catAction(target);
     if (target.desk) unlock("trick");
@@ -1440,6 +1459,9 @@ function updateSceneStatus() {
   } else if (focusing) {
     hint = "正在专注，计时结束后一起喝咖啡。";
     label = "查看计时";
+  } else if (target === PRINTER) {
+    hint = playing ? "纸缝里还有一页！" : "打印机昨晚两点吐出了一张纸。";
+    label = playing ? "钻进机底" : "查打印机";
   } else if (room) {
     hint = target?.hint ?? room.intro;
     label = target?.label ?? "查看";
@@ -1475,7 +1497,7 @@ function updateSceneStatus() {
   $("#proximity").textContent = hint;
   const action = $("#interact");
   action.disabled = !!selected || (!focusing && !target);
-  action.setAttribute("aria-haspopup", focusing || room || [FLOWCHART, NOTICE_WALL, COFFEE, ROOF_VIEW, GARDEN].includes(target) ? "dialog" : "false");
+  action.setAttribute("aria-haspopup", focusing || room || [FLOWCHART, NOTICE_WALL, COFFEE, PRINTER, ROOF_VIEW, GARDEN].includes(target) ? "dialog" : "false");
   action.querySelector("span").textContent = label;
   const phase = daylightAt(now);
   const auto = weatherAt(now);

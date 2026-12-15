@@ -9,6 +9,7 @@ export const WIDTH = 840,
   HEIGHT = 560;
 export const FLOWCHART = { x: 385, y: 360 };
 export const NOTICE_WALL = { x: 420, y: 72 };
+export const PRINTER = { x: 71, y: 253 };
 export const COFFEE = { x: 735, y: 382 };
 const catSpots = [
   { x: 172, y: 151, place: "张三的桌上", pose: "sit", resident: "engineer", line: "用爪子按了一下回车键。" },
@@ -35,6 +36,7 @@ export const OBSTACLES = [
   { x: 680, y: 355, w: 110, h: 65 },
   { x: 40, y: 110, w: 40, h: 50 },
   { x: 760, y: 110, w: 40, h: 50 },
+  { x: 37, y: 222, w: 68, h: 31 },
 ];
 export function canMove(x, y) {
   return (
@@ -63,7 +65,7 @@ export function nearestSceneTarget(player, npcs, hasFlowchart, cat) {
   if (Math.hypot(player.x - NOTICE_WALL.x, player.y - NOTICE_WALL.y) < 74)
     return NOTICE_WALL;
   let best = target ? Math.hypot(target.x - player.x, target.y - player.y) : Infinity;
-  for (const item of [COFFEE, hasFlowchart && FLOWCHART, cat]) {
+  for (const item of [COFFEE, PRINTER, hasFlowchart && FLOWCHART, cat]) {
     if (!item) continue;
     const distance = Math.hypot(item.x - player.x, item.y - player.y);
     if (distance < (item === COFFEE ? 94 : 62) && distance < best) {
@@ -265,6 +267,17 @@ export function createWorld(canvas, npcs, player, { avatar, garden, onInteract, 
     rect(210, 295, 430, 7, "#7f9274");
     for (const o of OBSTACLES.slice(0, 3)) desk(o.x, o.y, o.w);
     drawDeskLamp();
+    // Printer by the west aisle, with a second page still in the tray.
+    rect(37, 223, 68, 31, "#354a4a");
+    rect(53, 198, 36, 29, "#fff2cb");
+    rect(60, 205, 22, 3, "#a0987b");
+    rect(60, 211, 11, 3, "#a0987b");
+    rect(37, 219, 68, 17, "#c5ceb6");
+    rect(41, 221, 58, 4, "#e9e3c9");
+    rect(92, 228, 6, 5, "#ce684a");
+    rect(48, 239, 46, 6, "#152e33");
+    rect(53, 242, 36, 16, "#f6e5b9");
+    text("02:00", 71, 254, "#714036", 10);
     rect(55, 350, 95, 90, "#647f69");
     rect(48, 360, 108, 25, "#829c7c");
     rect(48, 400, 108, 25, "#829c7c");
@@ -347,6 +360,7 @@ export function createWorld(canvas, npcs, player, { avatar, garden, onInteract, 
       else if (nearby === NOTICE_WALL) ctx.strokeRect(359, 8, 122, 70);
       else if (nearby === COFFEE) ctx.strokeRect(675, 314, 120, 111);
       else if (nearby === cat) ctx.strokeRect(cat.x - 24, cat.y - 40, 48, 45);
+      else if (nearby === PRINTER) ctx.strokeRect(32, 193, 78, 70);
       else if (nearby === FLOWCHART) ctx.strokeRect(nearby.x - 13, nearby.y - 10, 26, 21);
       else ctx.strokeRect(nearby.x - 27, nearby.y - 52, 54, 66);
       ctx.setLineDash([]);
@@ -434,7 +448,7 @@ export function createWorld(canvas, npcs, player, { avatar, garden, onInteract, 
   addEventListener("blur", () => keys.clear());
   canvas.addEventListener("click", (e) => {
     canvas.focus();
-    if (working || playing) return onInteract();
+    if (working) return onInteract();
     const r = canvas.getBoundingClientRect();
     const x = ((e.clientX - r.left) * 840) / r.width,
       y = ((e.clientY - r.top) * 560) / r.height;
@@ -450,6 +464,8 @@ export function createWorld(canvas, npcs, player, { avatar, garden, onInteract, 
       if (Math.hypot(roof.guest.x - x, roof.guest.y - 18 - y) < 42) onTalk(roof.guest);
       return;
     }
+    if (x >= 29 && x <= 113 && y >= 191 && y <= 268) return onInteract(PRINTER);
+    if (playing) return onInteract();
     if (x >= 355 && x <= 485 && y < 84) return onInteract(NOTICE_WALL);
     if (cat && Math.hypot(cat.x - x, cat.y - 18 - y) < 38) return onInteract(cat);
     const n = npcs.find((n) => Math.hypot(n.x - x, n.y - 18 - y) < 39);
