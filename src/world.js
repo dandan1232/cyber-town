@@ -4,6 +4,7 @@ import { daylightAt, drawDaylight } from "./daylight.js";
 import { precipitation, weatherLine } from "./weather.js";
 import { canWalkRoof, drawRooftop, roofTarget, ROOF_EXIT, ROOF_VIEW, GARDEN } from "./rooftop.js";
 import { drawGarden } from "./garden.js";
+import { canWalkSecret, drawSecretRoom, secretTarget } from "./elevator.js";
 
 export const WIDTH = 840,
   HEIGHT = 560;
@@ -86,7 +87,7 @@ export function createWorld(canvas, npcs, player, { avatar, garden, onInteract, 
   let lampPlacement = null;
   let phase = daylightAt(new Date());
   let weather = "clear";
-  let roof = null;
+  let roof = null, secret = null;
   let working = false;
   let cat = null;
   let playing = null, trick = null, jump = null;
@@ -211,7 +212,7 @@ export function createWorld(canvas, npcs, player, { avatar, garden, onInteract, 
     const dt = Math.min(elapsed, 0.04);
     last = t;
     frame = t;
-    if (enabled && !roof) onTick(elapsed);
+    if (enabled && !roof && !secret) onTick(elapsed);
     if (enabled && !working) {
       let dx =
           Number(keys.has("d") || keys.has("ArrowRight")) -
@@ -222,8 +223,8 @@ export function createWorld(canvas, npcs, player, { avatar, garden, onInteract, 
       const len = Math.hypot(dx, dy) || 1;
       dx = (dx / len) * 150 * dt;
       dy = (dy / len) * 150 * dt;
-      const pos = playing ?? roof?.player ?? player;
-      const walkable = playing ? catWalk : roof ? canWalkRoof : canMove;
+      const pos = playing ?? secret ?? roof?.player ?? player;
+      const walkable = playing ? catWalk : secret ? canWalkSecret : roof ? canWalkRoof : canMove;
       if (walkable(pos.x + dx, pos.y)) pos.x += dx;
       if (walkable(pos.x, pos.y + dy)) pos.y += dy;
       if (playing?.perch) {
@@ -231,13 +232,14 @@ export function createWorld(canvas, npcs, player, { avatar, garden, onInteract, 
         if (pos.x < d.x || pos.x > d.x + d.w || pos.y < d.y || pos.y > d.y + d.h)
           playing.perch = null;
       }
-      if (!playing && !roof && (dx || dy)) onMove();
+      if (!playing && !roof && !secret && (dx || dy)) onMove();
     }
     drawBackground(t);
     drawVisitors(t);
     requestAnimationFrame(draw);
   }
   function drawBackground(t) {
+    if (secret) return drawSecretRoom(ctx, t, reduced);
     if (roof) {
       drawRooftop(ctx, phase, weather, t, reduced);
       drawGarden(ctx, garden);
@@ -320,6 +322,12 @@ export function createWorld(canvas, npcs, player, { avatar, garden, onInteract, 
     text("▼", x, top - (target.under && !flight ? 16 : 46), "#ffeea9", 16);
   }
   function drawVisitors(t) {
+    if (secret) {
+      person(secret.x, secret.y, avatar.color, avatar.name, true);
+      const item = secretTarget(secret.x, secret.y);
+      if (item) text("▼", item.x, item.y - 68, "#ffe8a2", 18);
+      return;
+    }
     const present = roof ? [roof.guest] : npcs;
     const visiting = working && !reduced && Math.floor(t / 30000) % 2 === 0;
     if (!playing && !roof && cat) drawOfficeCat(ctx, visiting ? 309 : cat.x, visiting ? 148 : cat.y,
@@ -419,6 +427,11 @@ export function createWorld(canvas, npcs, player, { avatar, garden, onInteract, 
     const r = canvas.getBoundingClientRect();
     const x = ((e.clientX - r.left) * 840) / r.width,
       y = ((e.clientY - r.top) * 560) / r.height;
+    if (secret) {
+      const item = secretTarget(x, y);
+      if (item) onInteract(item);
+      return;
+    }
     if (roof) {
       if (x >= 55 && x <= 145 && y >= 275 && y <= 400) return onInteract(ROOF_EXIT);
       if (x >= 202 && x <= 294 && y >= 235 && y <= 316) return onInteract(GARDEN);
@@ -440,7 +453,8 @@ export function createWorld(canvas, npcs, player, { avatar, garden, onInteract, 
       drawBackground(frame);
       target.drawImage(canvas, 24, 24);
       drawVisitors(frame);
-      return { place: roof ? "楼顶天台" : "共享办公室", weather, daylight: phase.label, cat, avatar };
+      const place = secret ? "星空放映室" : roof ? "楼顶天台" : "共享办公室";
+      return { place, weather, daylight: phase.label, cat, avatar };
     },
     setGarden(next) {
       garden = next;
@@ -448,8 +462,9 @@ export function createWorld(canvas, npcs, player, { avatar, garden, onInteract, 
     setAvatar(next) {
       avatar = next;
     },
-    setRoof(next) {
-      roof = next;
+    setFloor(nextRoof, nextSecret) {
+      roof = nextRoof;
+      secret = nextSecret;
       focusId = null;
       keys.clear();
     },

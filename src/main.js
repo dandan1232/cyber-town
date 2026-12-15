@@ -1,6 +1,8 @@
 import "./style.css";
 import "./avatar.css";
 import "./garden.css";
+import "./elevator.css";
+import { elevatorMarkup, setupElevator, secretTarget, SECRET_START, SECRET_EXIT } from "./elevator.js";
 import { setupGarden, gardenMarkup, advanceGarden, needsRain } from "./garden.js";
 import { avatarMarkup, setupAvatar } from "./avatar.js";
 import "./coffee.css";
@@ -127,10 +129,12 @@ ${lettersMarkup}
 ${photoMarkup}
 ${avatarMarkup}
 ${gardenMarkup}
+${elevatorMarkup}
 <dialog id="explore-dialog" aria-labelledby="explore-title">
   <div class="section-title"><h2 id="explore-title">探索小镇</h2><button class="quiet">关闭 ×</button></div>
   <div id="explore-grid">
     <button id="open-avatar">我的形象<small>昵称、发型和衣服</small></button>
+    <button id="open-elevator">神秘电梯<small>楼层之间有颗星</small></button>
     <button id="open-garden">天台花箱<small>播种、浇水和收花</small></button>
     <button id="open-cat">橘猫视角<small>钻桌底、踩键盘</small></button>
   </div>
@@ -188,6 +192,7 @@ const player = { ...currentSave.state.player };
 const routine = createRoutine(NPCS);
 const people = routine.people;
 let roof = null;
+let secret = null;
 let focusing = false;
 if (!canMove(player.x, player.y)) Object.assign(player, freshState().player);
 let state = { ...currentSave.state, player };
@@ -238,9 +243,12 @@ function syncSave(next) {
     $("#letters-dialog").close();
     $("#avatar-dialog").close();
     $("#garden-dialog").close();
+    $("#elevator-dialog").close();
+    $("#cinema-dialog").close();
   }
   currentSave = next;
   state = { ...next.state, player };
+  if (replaced && (secret || playing)) changeRoom();
   world.setAvatar(state.avatar);
   world.setGarden(state.garden);
   garden.render();
@@ -330,7 +338,8 @@ function renderDailyBoard(day = dailyDay()) {
   $("#open-cat small").textContent = cat ? "扮演" + cat.name + "去捣乱" : "解开便签墙谜题后开启";
   if (playing && !cat) setCatView(false);
   if (lamp?.placement !== "writing-desk" && flowchartDialog.open) flowchartDialog.close();
-  scene.setAttribute("aria-label", roof ? `天台。左边的门通往办公室，中间有望远镜，${roof.guest.name}在右边等你。` :
+  scene.setAttribute("aria-label", secret ? "星空放映室。左边是电梯，中间有放映机，右边可以取电影票。" :
+    roof ? `天台。左边的门通往办公室，左侧有花箱，中间有望远镜，${roof.guest.name}在右边等你。` :
     playing ? "橘猫视角。用方向键钻到桌下，按 E 跳上桌，按 Esc 变回自己。" : sceneLabel + (lamp?.description ?? "") + catHint);
   const today = resolveDailyChoice(state.dailyChoices.find((entry) => entry.day === day));
   const previous = resolveDailyChoice(state.dailyChoices.findLast((entry) => entry.day < day));
@@ -429,7 +438,14 @@ function renderLogs() {
     $("#logs").textContent = "你来到了小镇。找到一位伙伴，打个招呼吧。";
 }
 function renderResidents() {
-  $("#residents-panel h2").textContent = roof ? "天台上的伙伴" : "办公室的伙伴";
+  $("#residents-panel h2").textContent = secret ? "星空放映室" : roof ? "天台上的伙伴" : "办公室的伙伴";
+  $("#residents-panel .muted").textContent = secret ? "今晚，整座影院只为你放映。" : "每个人，都有自己的故事。";
+  $("#residents-panel .note").hidden = !!secret;
+  if (secret) {
+    $("#residents-panel .counter").textContent = "1½";
+    $("#residents").textContent = "点中间的放映机换一卷胶片，再去右边的取票机翻翻票根。左边的电梯可以回去。";
+    return;
+  }
   $("#residents-panel .counter").textContent = roof ? "01" : "03";
   $("#residents").replaceChildren();
   for (const n of roof ? [roof.guest] : people) {
@@ -691,7 +707,7 @@ function rooftopVisit(day, position = { ...ROOF_START }) {
 function setCatView(active) {
   if (active && focusing) return toast("先暂停专注，再来扮演橘猫吧。");
   if (active && !cat) return openPuzzle();
-  if (active && roof) changeRoom();
+  if (active && (roof || secret)) changeRoom();
   if (active) savePosition();
   playing = active ? { ...player, perch: null } : null;
   world.playCat(playing);
@@ -706,23 +722,34 @@ shortcut("#open-cat", () => setCatView(!playing));
 function changeRoom() {
   if (playing) return setCatView(false);
   if (selected) return toast("请先结束交谈。");
-  if (focusing && !roof) return toast("暂停专注后，就能去天台了。");
-  if (roof) {
-    roof = null;
-  } else {
-    savePosition();
-    roof = rooftopVisit(dailyDay());
-  }
-  world.setRoof(roof);
-  $("#room-name").textContent = roof ? "楼顶天台" : "共享办公室";
-  $("#change-room").textContent = roof ? "回办公室" : "去天台";
-  $("#daily-board").hidden = !!roof;
-  $("#open-puzzle").hidden = !!roof;
+  if (focusing && !roof && !secret) return toast("暂停专注后，就能去天台了。");
+  visitFloor(roof || secret ? "office" : "roof");
+}
+function visitFloor(floor) {
+  if (playing) setCatView(false);
+  if (!roof && !secret) savePosition();
+  roof = floor === "roof" ? rooftopVisit(dailyDay()) : null;
+  secret = floor === "secret" ? { ...SECRET_START } : null;
+  world.setFloor(roof, secret);
+  $("#room-name").textContent = secret ? "星空放映室" : roof ? "楼顶天台" : "共享办公室";
+  $("#change-room").textContent = roof || secret ? "回办公室" : "去天台";
+  $("#daily-board").hidden = !!(roof || secret);
+  $("#open-puzzle").hidden = !!(roof || secret);
   renderResidents();
   renderDailyBoard();
   updateSceneStatus();
   scene.focus({ preventScroll: true });
 }
+const elevator = setupElevator({
+  read: () => ({ floor: secret ? "secret" : roof ? "roof" : "office", unlocked: state.secretUnlocked }),
+  onFloor: visitFloor,
+  onToggle: updateMovement,
+  onDiscover: () => updateTown(latest => latest.secretUnlocked ? latest : { ...latest, secretUnlocked: true }),
+});
+shortcut("#open-elevator", () => {
+  if (focusing) return toast("先暂停专注，再去乘电梯吧。");
+  elevator.open();
+});
 const openPhoto = setupPhoto({ capture: world.capture, onToggle: updateMovement });
 $("#open-photo").onclick = () => {
   if (selected) return toast("结束交谈后，就可以拍合影了。");
@@ -748,8 +775,7 @@ const garden = setupGarden({
 });
 shortcut("#open-garden", () => {
   if (focusing) return toast("暂停专注后，就能去天台种花了。");
-  if (playing) setCatView(false);
-  if (!roof) changeRoom();
+  if (!roof) visitFloor("roof");
   garden.open();
 });
 const skyDialog = $("#sky-dialog");
@@ -773,6 +799,7 @@ function updateMovement() {
 }
 function sceneTarget(day) {
   if (playing) return catPlayTarget(playing, OBSTACLES, people);
+  if (secret) return secretTarget(secret.x, secret.y);
   if (roof) return roofTarget(roof);
   const lamp = dailyLampFollowUp(state.dailyChoices, day);
   return nearestSceneTarget(player, people, lamp?.placement === "writing-desk", cat);
@@ -785,6 +812,11 @@ function interactNearby(target = sceneTarget()) {
     if (target.speaker) toast(`${target.speaker.name}说「${target.line}」`);
     else if (!target.drop) toast(`${cat.name}拖长声音，喵——`);
     updateSceneStatus();
+    return;
+  }
+  if (secret) {
+    if (target === SECRET_EXIT) return elevator.open();
+    if (target) elevator.inspect(target);
     return;
   }
   if (target === ROOF_EXIT) return changeRoom();
@@ -1208,7 +1240,7 @@ function updateSceneStatus() {
   const day = dailyDay(now);
   if (roof && roof.day !== day && !selected) {
     roof = rooftopVisit(day, roof.player);
-    world.setRoof(roof);
+    world.setFloor(roof, null);
     renderResidents();
     renderDailyBoard(day);
   }
@@ -1226,6 +1258,9 @@ function updateSceneStatus() {
   } else if (focusing) {
     hint = "正在专注，计时结束后一起喝咖啡。";
     label = "查看计时";
+  } else if (secret) {
+    hint = target?.hint ?? "走近放映机换片，或去右侧取票。";
+    label = target?.label ?? "查看";
   } else if (playing) {
     hint = target.hint;
     label = target.label;
@@ -1258,7 +1293,7 @@ function updateSceneStatus() {
   $("#proximity").textContent = hint;
   const action = $("#interact");
   action.disabled = !!selected || (!focusing && !target);
-  action.setAttribute("aria-haspopup", focusing || [FLOWCHART, NOTICE_WALL, COFFEE, ROOF_VIEW, GARDEN].includes(target) ? "dialog" : "false");
+  action.setAttribute("aria-haspopup", focusing || secret || [FLOWCHART, NOTICE_WALL, COFFEE, ROOF_VIEW, GARDEN].includes(target) ? "dialog" : "false");
   action.querySelector("span").textContent = label;
   const phase = daylightAt(now);
   const auto = weatherAt(now);
@@ -1301,7 +1336,7 @@ const letters = setupLetters({
     });
   },
   onFind(id) {
-    if (roof && roof.guest.id !== id) changeRoom();
+    if (secret || (roof && roof.guest.id !== id)) changeRoom();
     openChat(roof?.guest ?? people.find(n => n.id === id));
   },
 });
@@ -1316,14 +1351,14 @@ const focusTimer = setupFocus({
     $("#open-focus").classList.toggle("timing", active || !!invite);
     if (active !== focusing) {
       focusing = active;
-      if (active && (roof || playing) && !selected) changeRoom();
+      if (active && (roof || playing || secret) && !selected) changeRoom();
       world.setWorking(active);
       updateSceneStatus();
     }
     if (invite && !$("#focus-dialog").open) toast(invite);
   },
   onCoffee() {
-    if (roof) changeRoom();
+    if (roof || secret || playing) changeRoom();
     openCoffee();
   },
 });

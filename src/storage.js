@@ -17,6 +17,7 @@ export function freshState() {
     player: { x: 310, y: 245 },
     avatar: normalizeAvatar(),
     garden: normalizeGarden(),
+    secretUnlocked: false,
     residents: Object.fromEntries(
       NPCS.map((n) => [n.id, { affinity: 0, history: [], memories: [] }]),
     ),
@@ -31,6 +32,7 @@ export function validateState(value) {
   const state = freshState();
   state.avatar = normalizeAvatar(value.avatar);
   state.garden = normalizeGarden(value.garden);
+  state.secretUnlocked = value.secretUnlocked === true;
   for (const npc of NPCS) {
     const record = value.residents?.[npc.id];
     if (!record || !Number.isFinite(record.affinity))

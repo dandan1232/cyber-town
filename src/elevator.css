@@ -1,0 +1,141 @@
+#elevator-dialog,
+#cinema-dialog {
+  max-width: 416px;
+  border: 2px solid #ae8a68;
+  border-radius: 6px;
+  background: #26253d;
+  box-shadow: inset 0 0 0 4px #191a30;
+  color: #fff0cc;
+}
+#elevator-dialog .quiet,
+#cinema-dialog .quiet {
+  color: #d4c8d5;
+  min-height: 44px;
+}
+.elevator-panel {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin: 10px 0 18px;
+  padding: 14px;
+  background: repeating-linear-gradient(#131426 0 2px, #19192c 2px 4px);
+  border: 2px solid #111223;
+  box-shadow: 0 2px #48435a;
+}
+#elevator-star {
+  display: grid;
+  grid-template-columns: repeat(3, 10px);
+  gap: 4px;
+  justify-content: center;
+  flex: none;
+  padding: 6px 10px;
+  color: #ffcf75;
+  background: #38324c;
+  border: 2px solid #736076;
+  border-radius: 4px;
+  box-shadow: 0 3px #0c0e22;
+  touch-action: manipulation;
+}
+#elevator-star span {
+  grid-column: 1 / -1;
+  font-size: 26px;
+  line-height: 1.1;
+}
+#elevator-star i {
+  height: 4px;
+  background: #171828;
+}
+#elevator-star .lit {
+  background: #ffce6d;
+  box-shadow: 0 0 6px #ffce6d80;
+}
+#elevator-star:disabled {
+  opacity: 1;
+  cursor: default;
+}
+#elevator-star:hover:enabled {
+  background: #534461;
+}
+#elevator-hint {
+  margin: 0;
+  color: #ffd28b;
+  line-height: 1.65;
+}
+.elevator-floors {
+  display: grid;
+  gap: 12px;
+}
+.elevator-floors button {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 12px;
+  border-radius: 4px;
+  background: #464364;
+  box-shadow: 0 3px #141429, inset 0 2px #615d7c;
+  color: #fff4dc;
+  font-size: 15px;
+}
+.elevator-floors button:hover:enabled {
+  background: #5b5678;
+}
+.elevator-floors b {
+  min-width: 38px;
+  background: #1a1b30;
+  color: #ffcf75;
+  font: bold 18px/34px monospace;
+}
+.elevator-floors [data-floor="secret"]:enabled {
+  background: #fac080;
+  color: #281e32;
+  box-shadow: 0 3px #743e46, inset 0 2px #ffdf9a;
+}
+.elevator-floors [data-floor="secret"]:hover:enabled {
+  background: #ffda9f;
+}
+.elevator-floors [aria-current="location"] {
+  background: #33324b;
+  opacity: 1;
+  color: #cdc4d2;
+  cursor: default;
+}
+.elevator-floors [aria-current="location"]::after {
+  content: "当前";
+  font-size: 12px;
+  margin-left: auto;
+  color: #9cd5c5;
+}
+#cinema-dialog canvas {
+  display: block;
+  width: 100%;
+  margin-top: 10px;
+  image-rendering: pixelated;
+}
+.cinema-ticket {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  margin-top: 12px;
+  padding: 16px;
+  background: #ffd992;
+  color: #6a3040;
+  border: 4px double #864247;
+  box-shadow: 0 4px #a46654;
+}
+.cinema-ticket b {
+  font-size: 13px;
+  letter-spacing: 2px;
+}
+.cinema-ticket span {
+  margin-top: 6px;
+}
+.cinema-ticket strong {
+  grid-area: 1 / 2 / 3 / 3;
+  padding-left: 16px;
+  border-left: 2px dashed #af6a57;
+  font: bold 28px/52px monospace;
+}
+#cinema-action {
+  width: 100%;
+  min-height: 44px;
+}

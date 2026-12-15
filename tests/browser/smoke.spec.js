@@ -147,6 +147,37 @@ test("garden saves rain watering and blooms offline on the rooftop", async ({ pa
   await expect(page.locator("#garden-count")).toContainText("1/3");
 });
 
+test("the elevator remembers a secret screening and returns to the office", async ({ page }) => {
+  await page.clock.setFixedTime(new Date(2026, 11, 15, 18, 1));
+  await page.goto(url);
+  async function lift() {
+    await page.click("#open-explore");
+    await page.click("#open-elevator");
+  }
+  await lift();
+  const half = page.locator('[data-floor="secret"]');
+  await expect(half).toBeHidden();
+  for (let i = 0; i < 3; i++) await page.click("#elevator-star");
+  await half.click();
+  await expect(page.locator("#room-name")).toHaveText("星空放映室");
+  await expect(page.locator("#residents .resident")).toHaveCount(0);
+  const scene = page.locator("#world");
+  const { width, height } = await scene.boundingBox();
+  await scene.click({ position: { x: width / 2, y: height * 306 / 560 } });
+  await expect(page.locator("#cinema-line")).toContainText("月亮值夜班");
+  await page.click("#cinema-action");
+  await expect(page.locator("#cinema-line")).toContainText("云朵特快");
+  await page.click("#close-cinema");
+  await page.click("#open-photo");
+  await expect(page.locator("#photo-dialog canvas")).toHaveAttribute("aria-label", /星空放映室/);
+  await page.keyboard.press("Escape");
+  await page.click("#change-room");
+  await expect(page.locator("#residents .resident")).toHaveCount(3);
+  await page.reload();
+  await lift();
+  await expect(half).toBeVisible();
+});
+
 test("starts a demo chat and remembers it after reload", async ({ page }) => {
   const introduction = "我叫小雨，我在做一个社区工具预约网页。";
   const thread = page.locator("#messages");
