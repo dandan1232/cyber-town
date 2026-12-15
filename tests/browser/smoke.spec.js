@@ -226,6 +226,39 @@ test.describe("coffee break", () => {
   });
 });
 
+test("a colleague leaves a personal note on return, remembering which letters were read", async ({ page }) => {
+  const date = new Date(2026, 11, 15, 18);
+  await page.clock.setFixedTime(date);
+  await page.goto(url);
+  await page.locator("#open-letters").click();
+  await expect(page.locator("#letters-empty")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await page.locator("#interact").click();
+  await page.locator("#message").fill("我叫小雨，我在做一个社区工具预约网页。");
+  await page.locator("#send").click();
+  await expect(page.locator("#messages .user")).toBeVisible();
+  await page.locator("#close-chat").click();
+  await expect(page.locator("#unread")).toBeEmpty();
+  date.setDate(date.getDate() + 1);
+  await page.clock.setFixedTime(date);
+  await expect(page.locator("#unread")).toHaveText("1");
+  await page.reload();
+  const mail = page.locator('[data-letter="engineer"]');
+  await page.locator("#open-letters").click();
+  await expect(mail).toContainText("未读");
+  await mail.locator("summary").click();
+  await expect(mail.locator(".letter-copy")).toContainText("小雨，上次提到的「一个社区工具预约网页」");
+  await expect(mail).toContainText("已读");
+  await expect(page.locator('[data-letter="product"]')).toBeHidden();
+  await page.reload();
+  await expect(page.locator("#unread")).toBeEmpty();
+  await page.locator("#open-letters").click();
+  await mail.locator("summary").click();
+  await mail.getByRole("button", { name: "去找张三" }).click();
+  await expect(page.locator("#chat-name")).toHaveText("张三");
+  await expect(page.locator("#messages .user")).toHaveCount(1);
+});
+
 test("a focus round brings the player downstairs, survives reload and leads to a coffee break", async ({ page }) => {
   const date = new Date(2026, 11, 15, 12);
   await page.clock.install({ time: date });

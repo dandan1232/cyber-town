@@ -32,6 +32,7 @@ export function validateState(value) {
     state.residents[npc.id] = {
       affinity: Math.max(0, Math.min(100, record.affinity)),
       ...(hasFriendshipStory(record) ? { storyUnlocked: true } : {}),
+      ...(validTime(record.letterReadAt) ? { letterReadAt: record.letterReadAt } : {}),
       history: (Array.isArray(record.history) ? record.history : [])
         .filter(
           (m) =>

@@ -1,0 +1,106 @@
+#unread:not(:empty) {
+  display: inline-block;
+  margin-left: 4px;
+  min-width: 18px;
+  padding: 0 4px;
+  border-radius: 4px;
+  background: #ffb08e;
+  color: #22392d;
+  line-height: 18px;
+}
+#letters-dialog {
+  padding: 0;
+  max-height: 88dvh;
+  overscroll-behavior: contain;
+}
+#letters-dialog .section-title {
+  position: sticky;
+  z-index: 1;
+  top: 0;
+  padding: 6px 12px 6px 18px;
+  background: #20382f;
+  border-bottom: 1px solid #526d5d;
+}
+#letters-dialog button {
+  min-height: 44px;
+}
+.letters-body {
+  padding: 16px;
+}
+.letters-body p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+#letters-empty {
+  padding: 16px;
+  background: #f2e4bd;
+  color: #384b38;
+}
+#letters-notice:not(:empty) {
+  margin-top: 10px;
+  color: #ffd09e;
+}
+.letters-body details {
+  padding: 0;
+  margin-bottom: 10px;
+  background: #2a453a;
+  border: 1px solid #526d5d;
+  border-radius: 5px;
+}
+.letters-body summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px;
+  list-style: none;
+}
+.letters-body summary::-webkit-details-marker {
+  display: none;
+}
+.letters-body summary::after {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-right: 2px solid;
+  border-bottom: 2px solid;
+  transform: rotate(45deg);
+}
+.letters-body details[open] summary::after {
+  transform: rotate(225deg);
+}
+.letters-body .pixel-face {
+  zoom: 0.6;
+}
+.letter-state,
+.letter-when {
+  font-size: 12px;
+  color: #c6d4be;
+}
+.letter-state {
+  margin-left: auto;
+}
+.unread .letter-state {
+  color: #ffc18e;
+  font-weight: 600;
+}
+.letter-paper {
+  padding: 12px 16px;
+  color: #2d4135;
+  background: #f4e9c7;
+}
+.letter-paper .letter-copy {
+  line-height: 28px;
+  background: repeating-linear-gradient(transparent 0 27px, #d9cfae 27px 28px);
+}
+.letter-paper button {
+  display: block;
+  margin: 10px 0 0 auto;
+  background: #315243;
+  color: #fff0cd;
+}
+.letter-paper button:hover {
+  background: #406c58;
+}
+.letter-paper button:focus-visible {
+  outline-color: #315243;
+}

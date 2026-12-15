@@ -1,6 +1,8 @@
 import "./style.css";
 import "./coffee.css";
 import "./focus.css";
+import "./letters.css";
+import { letterFor, lettersMarkup, setupLetters } from "./letters.js";
 import { focusMarkup, setupFocus } from "./focus.js";
 import { coffeeMarkup, setupCoffee } from "./coffee.js";
 import { daylightAt } from "./daylight.js";
@@ -73,6 +75,7 @@ document.querySelector("#app").innerHTML = `
   <div class="town-actions" role="group" aria-label="小镇活动">
     <button type="button" id="change-room">去天台</button>
     <button type="button" id="open-focus" aria-haspopup="dialog">专注</button>
+    <button type="button" id="open-letters" aria-haspopup="dialog">留言<span id="unread" aria-live="polite"></span></button>
   </div>
 </div>
 <div class="under-scene"><p><kbd>W A S D</kbd> / <kbd>↑ ↓ ← →</kbd> 移动 <span>·</span> <kbd>E</kbd> 交谈或查看 <span>·</span> <kbd>Esc</kbd> 关闭</p><span>进度保存在此浏览器</span></div>
@@ -110,6 +113,7 @@ ${consultMarkup}
 ${puzzleMarkup}
 ${coffeeMarkup}
 ${focusMarkup}
+${lettersMarkup}
 <dialog id="sky-dialog" aria-labelledby="sky-heading">
   <div class="section-title">
     <h2 id="sky-heading">望远镜里的小镇</h2>
@@ -210,6 +214,7 @@ function syncSave(next) {
     lastPosition = { ...player };
     if (selected && !busy) closeChat();
     $("#cat-puzzle").close();
+    $("#letters-dialog").close();
   }
   currentSave = next;
   state = { ...next.state, player };
@@ -217,6 +222,7 @@ function syncSave(next) {
     renderLogs();
     renderResidents();
     renderChat();
+    letters.render(state.residents, dailyDay());
   }
   if (dailyChanged && !contentChanged) renderLogs();
   if (dailyChanged || puzzleChanged) renderDailyBoard();
@@ -276,6 +282,7 @@ function queuePositionSave() {
 
 let cat = null;
 function renderDailyBoard(day = dailyDay()) {
+  if (day !== boardDay) letters.render(state.residents, day);
   boardDay = day;
   const lamp = dailyLampFollowUp(state.dailyChoices, day);
   world.setLamp(lamp?.placement ?? null);
@@ -911,7 +918,8 @@ $("#chat-form").onsubmit = async (e) => {
       .map((item) => item.kind),
   );
   const generation = currentSave.generation;
-  const residentBeforeSend = JSON.stringify(r);
+  const chatSnapshot = ({ history, memories, affinity }) => JSON.stringify([history, memories, affinity]);
+  const residentBeforeSend = chatSnapshot(r);
   busy = true;
   $("#send").disabled = true;
   $("#message").disabled = true;
@@ -942,7 +950,7 @@ $("#chat-form").onsubmit = async (e) => {
       if (latest.generation !== generation)
         throw new SaveConflict("存档已被替换，本次回复没有加入新存档。");
       const resident = latest.state.residents[npc.id];
-      if (JSON.stringify(resident) !== residentBeforeSend)
+      if (chatSnapshot(resident) !== residentBeforeSend)
         throw new SaveConflict("这个角色的对话在其他页面更新了，请重新发送。");
       const updates = mergeMemories(result.memoryUpdates);
       const corrections = new Set(
@@ -1127,6 +1135,36 @@ function updateSceneStatus() {
     minute: "2-digit",
   });
 }
+const letters = setupLetters({
+  onToggle: updateMovement,
+  onCount(count) {
+    $("#unread").textContent = count ? ` ${count}` : "";
+  },
+  onRead(id, at) {
+    const generation = currentSave.generation;
+    return writeProgress((latest) => {
+      if (latest.generation !== generation) throw new SaveConflict("存档已更换，请重新查看留言。");
+      const { residents } = latest.state;
+      const sender = residents[id];
+      if (sender.letterReadAt === at || letterFor(id, sender)?.at !== at) return latest;
+      return {
+        ...latest, revision: latest.revision + 1,
+        state: {
+          ...latest.state,
+          residents: { ...residents, [id]: { ...sender, letterReadAt: at } },
+        },
+      };
+    });
+  },
+  onFind(id) {
+    if (roof && roof.guest.id !== id) changeRoom();
+    openChat(roof?.guest ?? people.find(n => n.id === id));
+  },
+});
+$("#open-letters").onclick = () => {
+  if (selected) return toast("结束当前交谈后，就可以收信了。");
+  letters.open();
+};
 const focusTimer = setupFocus({
   onToggle: updateMovement,
   onChange({ active, label, invite }) {
