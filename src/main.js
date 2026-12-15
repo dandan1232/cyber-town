@@ -4,6 +4,7 @@ import "./garden.css";
 import "./elevator.css";
 import "./group.css";
 import "./books.css";
+import { collectionMarkup, setupCollection } from "./collection.js";
 import { achievementsMarkup, earned, isLateShift, setupAchievements } from "./achievements.js";
 import { groupMarkup, setupGroup } from "./group.js";
 import { elevatorMarkup, setupElevator, secretTarget, SECRET_START, SECRET_EXIT } from "./elevator.js";
@@ -136,10 +137,12 @@ ${gardenMarkup}
 ${elevatorMarkup}
 ${groupMarkup}
 ${achievementsMarkup}
+${collectionMarkup}
 <dialog id="explore-dialog" aria-labelledby="explore-title">
   <div class="section-title"><h2 id="explore-title">探索小镇</h2><button class="quiet">关闭 ×</button></div>
   <div id="explore-grid">
     <button id="open-avatar">我的形象<small>昵称、发型和衣服</small></button>
+    <button id="open-collection">收藏图鉴<small>天气、物件和故事</small></button>
     <button id="open-achievements">隐藏成就<small>看看线索</small></button>
     <button id="open-group">同事群聊<small>一起聊，随时接话</small></button>
     <button id="open-elevator">神秘电梯<small>楼层之间有颗星</small></button>
@@ -256,6 +259,7 @@ function syncSave(next) {
     $("#cinema-dialog").close();
     group.reset();
     $("#achievements-dialog").close();
+    $("#collection-dialog").close();
     $("#open-explore").classList.remove("has-new");
     petCount = 0;
   }
@@ -267,6 +271,7 @@ function syncSave(next) {
   garden.render();
   if (contentChanged) {
     achievements.render();
+    collection.render();
     if (!replaced) {
       const before = earned(previous);
       const badge = earned(state).find(item => !before.includes(item));
@@ -343,6 +348,7 @@ function queuePositionSave() {
     !storageProblem &&
     (player.x !== lastPosition.x || player.y !== lastPosition.y)
   ) {
+    discover(currentWeather());
     positionTimer = setTimeout(savePosition, 500);
   }
 }
@@ -705,6 +711,7 @@ const world = createWorld(scene, people, player, {
 const explore = $("#explore-dialog");
 $("#open-explore").onclick = () => {
   if (selected) return toast("结束交谈后，就可以探索小镇了。");
+  discover(currentWeather());
   explore.showModal();
   updateMovement();
 };
@@ -716,16 +723,20 @@ function shortcut(id, action) {
     action();
   };
 }
+const collection = setupCollection({ read: () => state, onToggle: updateMovement });
+shortcut("#open-collection", collection.open);
+function remember(field, id) {
+  if (state[field].includes(id)) return;
+  void updateTown(latest => latest[field].includes(id) ? latest :
+    { ...latest, [field]: [...latest[field], id] }).catch(error => toast(error.message));
+}
+const discover = id => remember("finds", id);
 const achievements = setupAchievements({ read: () => state, onToggle: updateMovement });
 shortcut("#open-achievements", () => {
   $("#open-explore").classList.remove("has-new");
   achievements.open();
 });
-function unlock(id) {
-  if (state.badges.includes(id)) return;
-  void updateTown(latest => latest.badges.includes(id) ? latest :
-    { ...latest, badges: [...latest.badges, id] }).catch(error => toast(error.message));
-}
+const unlock = id => remember("badges", id);
 shortcut("#open-avatar", setupAvatar({
   read: () => state.avatar,
   onToggle: updateMovement,
@@ -767,6 +778,7 @@ function visitFloor(floor) {
   if (playing) setCatView(false);
   if (!roof && !secret) savePosition();
   roof = floor === "roof" ? rooftopVisit(dailyDay()) : null;
+  if (roof) discover(currentWeather());
   if (roof && ["rain", "storm"].includes(currentWeather())) unlock("rain");
   secret = floor === "secret" ? { ...SECRET_START } : null;
   world.setFloor(roof, secret);
@@ -790,6 +802,7 @@ shortcut("#open-elevator", () => {
   elevator.open();
 });
 const openPhoto = setupPhoto({ capture: world.capture, onToggle: updateMovement });
+$("#photo-dialog a[download]").onclick = () => discover("photo");
 $("#open-photo").onclick = () => {
   if (selected) return toast("结束交谈后，就可以拍合影了。");
   openPhoto();
@@ -821,6 +834,7 @@ const skyDialog = $("#sky-dialog");
 skyDialog.querySelector("button").onclick = () => skyDialog.close();
 skyDialog.addEventListener("close", updateMovement);
 function lookThroughScope() {
+  discover("scope");
   const ctx = skyDialog.querySelector("canvas").getContext("2d");
   ctx.imageSmoothingEnabled = false;
   ctx.drawImage(scene, 218, 23, 240, 108, 0, 0, 480, 216);
@@ -856,6 +870,7 @@ function interactNearby(target = sceneTarget()) {
   }
   if (secret) {
     if (target === SECRET_EXIT) return elevator.open();
+    if (target?.find) discover(target.find);
     if (target) elevator.inspect(target);
     return;
   }
@@ -866,6 +881,7 @@ function interactNearby(target = sceneTarget()) {
   if (cat && target === cat) return petCat();
   if (target === NOTICE_WALL) return openPuzzle();
   if (target === FLOWCHART) {
+    discover("chart");
     flowchartDialog.showModal();
     updateMovement();
   } else openChat(target);
@@ -1283,6 +1299,7 @@ $("#reset").onclick = async () => {
     }
   }
 };
+let lastSky;
 function updateSceneStatus() {
   const now = new Date();
   const day = dailyDay(now);
@@ -1349,6 +1366,8 @@ function updateSceneStatus() {
   const forecast = `自动 · ${weatherNames[auto]}`;
   if (weather.options[0].textContent !== forecast) weather.options[0].textContent = forecast;
   const sky = weather.value === "auto" ? auto : weather.value;
+  if (lastSky && lastSky !== sky && !document.hidden) discover(sky);
+  lastSky = sky;
   world.setDaylight(phase, sky);
   if (!watering && needsRain(state.garden, sky)) {
     watering = true;

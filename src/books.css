@@ -5,6 +5,9 @@
 }
 .town-book button { min-height: 44px; }
 .book-count { color: #ffcf91; font-size: 14px; }
+#collection-tabs { display: flex; gap: 4px; margin-bottom: 14px; }
+#collection-tabs button { flex: 1; font-size: 13px; padding: 6px 0; background: #334d40; color: #e4e9d4; }
+#collection-tabs button[aria-pressed=true] { color: #1b2e22; background: #f4b48e; }
 .book-pages { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
 .book-pages li {
   display: flex; align-items: center; gap: 12px; padding: 12px; font-size: 14px;

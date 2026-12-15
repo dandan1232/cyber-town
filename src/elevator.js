@@ -3,7 +3,7 @@ import { drawOfficeCat } from "./cat-art.js";
 export const SECRET_START = { x: 420, y: 460 };
 export const SECRET_EXIT = { x: 98, y: 278, label: "乘电梯", hint: "电梯还停在半层。" };
 const projector = { x: 420, y: 340, label: "换胶片", hint: "放映机里还藏着一卷胶片。" };
-const booth = { x: 734, y: 314, label: "取电影票", hint: "取票口露出了一张票根。" };
+const booth = { x: 734, y: 314, find: "ticket", label: "取电影票", hint: "取票口露出了一张票根。" };
 
 // The hit boxes include the tops of the sprites for taps. Walking uses the feet.
 export function secretTarget(x, y) {

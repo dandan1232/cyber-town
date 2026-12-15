@@ -247,6 +247,33 @@ test("hidden achievements reveal only earned titles and survive a reload", async
   await expect(panel.locator(".found")).toHaveCount(2);
 });
 
+test("collection remembers the weather and telescope and lets readers revisit a story", async ({ page }) => {
+  const state = freshState();
+  state.residents.engineer.storyUnlocked = true;
+  await page.addInitScript(({ key, state }) => {
+    if (!localStorage.getItem(key)) localStorage.setItem(key, JSON.stringify({ generation: "book", revision: 0, state }));
+  }, { key: STORAGE_KEY, state });
+  await page.goto(url);
+  await page.selectOption("#weather", "clear");
+  await page.selectOption("#weather", "snow");
+  await page.click("#change-room");
+  const scene = page.locator("#world");
+  const { width, height } = await scene.boundingBox();
+  await scene.click({ position: { x: width / 2, y: height * 278 / 560 } });
+  await expect(page.locator("#sky-dialog")).toBeVisible();
+  await expect.poll(() => page.evaluate(key => JSON.parse(localStorage.getItem(key)).state.finds, STORAGE_KEY)).toContain("scope");
+  await page.reload();
+  await page.click("#open-explore");
+  await page.click("#open-collection");
+  const dialog = page.locator("#collection-dialog");
+  await expect(dialog).toContainText("下雪");
+  await dialog.getByRole("button", { name: "物件" }).click();
+  await expect(dialog).toContainText("天台望远镜");
+  await dialog.getByRole("button", { name: "故事" }).click();
+  await expect(dialog).toContainText("两张同名访客证");
+  await expect(dialog).not.toContainText("门后的交接表");
+});
+
 test("starts a demo chat and remembers it after reload", async ({ page }) => {
   const introduction = "我叫小雨，我在做一个社区工具预约网页。";
   const thread = page.locator("#messages");
