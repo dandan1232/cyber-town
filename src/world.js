@@ -1,6 +1,6 @@
 import { drawOfficeCat } from "./cat-art.js";
 import { canCatMove, catPlayTarget, jumpCat } from "./cat-play.js";
-import { daylightAt, drawDaylight } from "./daylight.js";
+import { daylightAt, drawDaylight, lampBulb } from "./daylight.js";
 import { precipitation, weatherLine } from "./weather.js";
 import { canWalkRoof, drawRooftop, roofTarget, ROOF_EXIT, ROOF_VIEW, GARDEN } from "./rooftop.js";
 import { drawGarden } from "./garden.js";
@@ -373,13 +373,25 @@ export function createWorld(canvas, npcs, player, { avatar, garden, onInteract, 
         ).slice(0, 19);
         const w = Math.min(280, words.length * 13 + 24);
         let left = n.x - w / 2;
-        if (!playing && !roof && cat && Math.abs(cat.y - (n.y - 70)) < 45) {
-          left = cat.x < n.x ? Math.max(left, cat.x + 26) : Math.min(left, cat.x - 26 - w);
+        let top = n.y - 93;
+        if (!roof) {
+          const bulb = lampBulb(lampPlacement);
+          const nearLamp = Math.abs(bulb.y - (top + 14)) < 35;
+          if (nearLamp)
+            left = bulb.x < n.x ? Math.max(left, bulb.x + 24) : Math.min(left, bulb.x - 24 - w);
+          if (!playing && cat && Math.abs(cat.y - (n.y - 70)) < 45) {
+            left = cat.x < n.x ? Math.max(left, cat.x + 26) : Math.min(left, cat.x - 26 - w);
+            // When the cat and the lamp flank the speaker, place the bubble above both.
+            if (nearLamp && left < bulb.x + 24 && left + w > bulb.x - 24) {
+              left = n.x - w / 2;
+              top = Math.min(bulb.y - 52, cat.y - 74);
+            }
+          }
         }
         left = Math.min(WIDTH - w - 6, Math.max(6, left));
-        rect(left, n.y - 93, w, 28, "#f5edce");
-        text(words, left + w / 2, n.y - 74, "#334c41", 12);
-        rect(n.x - 3, n.y - 65, 6, 5, "#f5edce");
+        rect(left, top, w, 28, "#f5edce");
+        text(words, left + w / 2, top + 19, "#334c41", 12);
+        rect(n.x - 3, top + 28, 6, 5, "#f5edce");
       }
     }
     if (playing) drawPlayableCat(t);

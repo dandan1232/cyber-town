@@ -97,11 +97,14 @@ function drawSunlight(ctx, x, phase) {
   }
 }
 
+export function lampBulb(placement) {
+  return placement === "writing-desk" ? { x: 377, y: 344 } :
+    { x: 641, y: placement === "angle-lamp" ? 148 : 135 };
+}
+
 function drawLamplight(ctx, placement) {
-  const moved = placement === "writing-desk";
   const lowered = placement === "angle-lamp";
-  const x = moved ? 377 : 641;
-  const y = moved ? 344 : lowered ? 148 : 135;
+  const { x, y } = lampBulb(placement);
   const radius = lowered ? 50 : 78;
   const glow = ctx.createRadialGradient(x, y + 10, 4, x, y + 10, radius);
   glow.addColorStop(0, "#ffdb846b");

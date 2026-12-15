@@ -708,6 +708,9 @@ test("the local clock changes the window light and follows the lamp at night", a
     await expect.poll(() => scenePixel(scene, 138, 23)).toEqual(sky);
   }
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  // Keep the speech bubble visible so its five-second rotation cannot mask a collision.
+  await page.locator("#residents .resident").filter({ hasText: "李四" }).click();
+  await scene.evaluate(() => new Promise(requestAnimationFrame));
   const warmLight = [255, 241, 171, 255];
   expect(await scenePixel(scene, 641, 135)).toEqual(warmLight);
   await page.locator("#daily-board summary").click();
@@ -715,6 +718,7 @@ test("the local clock changes the window light and follows the lamp at night", a
   await expect(page.locator("#daily-result")).toBeVisible();
   date.setDate(date.getDate() + 1);
   await page.clock.setFixedTime(date);
+  await page.locator("#residents .resident").filter({ hasText: "王五" }).click();
   await expect.poll(() => scenePixel(scene, 377, 344)).toEqual(warmLight);
   expect(await scenePixel(scene, 641, 135)).not.toEqual(warmLight);
 });
