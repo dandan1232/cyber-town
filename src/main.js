@@ -179,7 +179,7 @@ ${collectionMarkup}
     <div class="form-footer"><span id="access-status" role="status"></span><button id="access-submit" type="submit">解锁</button></div>
   </form>
 </dialog>
-<dialog id="settings-dialog"><div class="section-title"><h2>设置与存档</h2><button id="close-settings" class="quiet" aria-label="关闭设置">关闭 ×</button></div><p>对话、好感度、记忆、谜题和小事记录保存在当前浏览器。清除浏览器数据会丢失进度，建议先导出存档。</p><div class="setting-row"><h3>我的小镇存档</h3><button id="export-save">导出存档</button><label class="file-label" for="import-save">导入存档</label><input id="import-save" type="file" accept="application/json,.json"><p id="import-status" aria-live="polite"></p></div><button id="reset" class="danger">重置此浏览器的小镇</button></dialog>`;
+<dialog id="settings-dialog"><div class="section-title"><h2>设置与存档</h2><button id="close-settings" class="quiet" aria-label="关闭设置">关闭 ×</button></div><p>形象、私聊、记忆、好感度、谜题、小事、花箱、成就、图鉴和隐藏楼层保存在当前浏览器。导出存档可备份这些进度。群聊仅在本页保留，番茄钟单独记录。</p><div class="setting-row"><h3>我的小镇存档</h3><button id="export-save">导出存档</button><label class="file-label" for="import-save">导入存档</label><input id="import-save" type="file" accept="application/json,.json"><p id="import-status" aria-live="polite"></p></div><button id="reset" class="danger">重置此浏览器的小镇</button></dialog>`;
 
 const $ = (s) => document.querySelector(s);
 const mobileChat = matchMedia("(max-width: 740px)");
@@ -1291,7 +1291,7 @@ $("#import-save").onchange = async (e) => {
   }
 };
 $("#reset").onclick = async () => {
-  if (confirm("确定清除对话、记忆、好感度、谜题、小事和番茄钟记录吗？小镇存档不含番茄钟记录。")) {
+  if (confirm("确定清除本浏览器的小镇进度和番茄钟记录吗？形象、私聊、记忆、好感度、谜题、小事、花箱、成就、图鉴和隐藏楼层都将重置。")) {
     try {
       await replaceProgress(freshState(), true);
     } catch {
@@ -1413,13 +1413,18 @@ $("#open-letters").onclick = () => {
 };
 const focusTimer = setupFocus({
   onToggle: updateMovement,
+  onComplete(at) {
+    if (isLateShift(new Date(at))) unlock("night");
+  },
   onChange({ active, label, invite }) {
     $("#open-focus").textContent = label;
     $("#open-focus").classList.toggle("timing", active || !!invite);
-    if (invite && focusing && isLateShift(new Date())) unlock("night");
     if (active !== focusing) {
       focusing = active;
-      if (active && (roof || playing || secret) && !selected) changeRoom();
+      if (active) {
+        for (const id of ["elevator", "cinema", "garden", "sky"]) $("#" + id + "-dialog").close();
+        if ((roof || playing || secret) && !selected) changeRoom();
+      }
       world.setWorking(active);
       updateSceneStatus();
     }

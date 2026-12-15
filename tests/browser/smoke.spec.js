@@ -101,6 +101,7 @@ test("avatar choices persist across reload and appear in photos", async ({ page 
 
 test("cat view can hide, jump and tease without moving the human", async ({ page }) => {
   const state = freshState();
+  state.avatar.skin = "#955c42";
   state.catPuzzle = { asked: ["engineer", "product", "designer"], solved: true, name: "饭团", joinedDay: dailyDay() };
   state.player = { x: 172, y: 195 };
   await page.addInitScript(({ key, state }) => {
@@ -116,6 +117,7 @@ test("cat view can hide, jump and tease without moving the human", async ({ page
   await page.keyboard.down("w");
   await page.clock.runFor(340);
   await expect(page.locator("#proximity")).toContainText("藏在桌底");
+  expect(await scenePixel(page.locator("#world"), 174, 166)).toEqual([149, 92, 66, 255]);
   await page.keyboard.up("w");
   await page.keyboard.press("e");
   await expect(page.locator("#toast")).toContainText("张三");
@@ -272,6 +274,29 @@ test("collection remembers the weather and telescope and lets readers revisit a 
   await dialog.getByRole("button", { name: "故事" }).click();
   await expect(dialog).toContainText("两张同名访客证");
   await expect(dialog).not.toContainText("门后的交接表");
+});
+
+test("starting focus elsewhere closes a stale elevator and credits the actual overnight finish", async ({ page, context }) => {
+  const start = new Date(2026, 11, 15, 4, 15);
+  await page.clock.setFixedTime(start);
+  await page.goto(url);
+  await page.click("#open-explore");
+  await page.click("#open-elevator");
+  const other = await context.newPage();
+  await other.clock.setFixedTime(start);
+  await other.goto(url);
+  await other.click("#open-focus");
+  await other.click("#focus-primary");
+  await expect(page.locator("#elevator-dialog")).toBeHidden();
+  await expect(page.locator("#open-focus")).toHaveText("25:00");
+  await other.close();
+  await page.goto("about:blank");
+  await page.clock.setFixedTime(new Date(2026, 11, 15, 5, 10));
+  await page.goto(url);
+  await expect(page.locator("#open-focus")).toHaveText("专注完成");
+  await page.click("#open-explore");
+  await page.click("#open-achievements");
+  await expect(page.locator("#achievements-dialog")).toContainText("最后一盏灯");
 });
 
 test("starts a demo chat and remembers it after reload", async ({ page }) => {

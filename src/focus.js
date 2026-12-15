@@ -90,7 +90,7 @@ export const focusMarkup = `
   <p id="focus-audio-error" role="alert"></p>
 </dialog>`;
 
-export function setupFocus({ onToggle, onChange, onCoffee }) {
+export function setupFocus({ onToggle, onChange, onCoffee, onComplete }) {
   const dialog = document.querySelector("#focus-dialog");
   const $ = selector => dialog.querySelector(selector);
   const primary = $("#focus-primary");
@@ -180,9 +180,11 @@ export function setupFocus({ onToggle, onChange, onCoffee }) {
   async function change(action) {
     if (updating) return;
     updating = true;
+    let completedAt;
     const apply = () => {
       const latest = read();
       state = advanceFocus(latest, action);
+      if (latest?.mode === "focus" && state.mode === "ready") completedAt = latest.until;
       if (!memoryOnly) {
         try {
           localStorage.setItem(FOCUS_KEY, JSON.stringify(state));
@@ -201,6 +203,7 @@ export function setupFocus({ onToggle, onChange, onCoffee }) {
       updating = false;
     }
     render();
+    if (completedAt) onComplete(completedAt);
   }
 
   function sync() {

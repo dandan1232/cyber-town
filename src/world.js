@@ -184,7 +184,7 @@ export function createWorld(canvas, npcs, player, { avatar, garden, onInteract, 
   }
   function person(x, y, color, name, isPlayer = false) {
     const bob =
-      !reduced && isPlayer && keys.size ? Math.sin(frame / 70) * 2 : 0;
+      !reduced && isPlayer && !playing && keys.size ? Math.sin(frame / 70) * 2 : 0;
     y += bob;
     ctx.globalAlpha = 0.25;
     rect(x - 14, y + 1, 28, 7, "#182d29");
@@ -201,7 +201,7 @@ export function createWorld(canvas, npcs, player, { avatar, garden, onInteract, 
     rect(x + 9, y - 18, 5, 13, skin);
     rect(x - 9, y + 1, 7, 8, "#243c3b");
     rect(x + 3, y + 1, 7, 8, "#243c3b");
-    if (isPlayer) {
+    if (isPlayer && !playing) {
       text("▼", x, y - 54, "#f39b79", 15);
     }
     text(name, x + 1, y + 27, "#314438", 14);
@@ -354,7 +354,7 @@ export function createWorld(canvas, npcs, player, { avatar, garden, onInteract, 
     }
     for (const n of [
       ...present,
-      { ...(roof?.player ?? player), color: avatar.color, name: avatar.name, player: !playing },
+      { ...(roof?.player ?? player), color: avatar.color, name: avatar.name, player: true },
     ].sort((a, b) => a.y - b.y))
       person(n.x, n.y, n.color || "#83abb1", n.name, n.player);
     const reaction = playing && trick && t < happyUntil ? trick : null;
