@@ -5,6 +5,8 @@ import "./garden.css";
 import "./elevator.css";
 import "./group.css";
 import "./books.css";
+import "./band.css";
+import { bandMarkup, setupBand, normalizeBand } from "./band.js";
 import "./mystery.css";
 import { mysteryMarkup, setupMystery, advanceMystery } from "./mystery.js";
 import "./plane.css";
@@ -148,6 +150,7 @@ ${elevatorMarkup}
 ${groupMarkup}
 ${achievementsMarkup}
 ${collectionMarkup}
+${bandMarkup}
 ${mysteryMarkup}
 ${planeMarkup}
 ${shopMarkup}
@@ -267,6 +270,7 @@ function syncSave(next) {
     $("#elevator-dialog").close();
     $("#cinema-dialog").close();
     group.reset();
+    band.reset();
     $("#achievements-dialog").close();
     $("#collection-dialog").close();
     $("#open-explore").classList.remove("has-new");
@@ -1024,6 +1028,11 @@ function interactNearby(target = sceneTarget()) {
 }
 $("#close-flowchart").onclick = () => flowchartDialog.close();
 flowchartDialog.addEventListener("close", updateMovement);
+const band = setupBand({
+  read: () => state.band, onToggle: updateMovement,
+  save: pattern => updateTown(latest => ({ ...latest, band: normalizeBand(pattern) })),
+});
+shortcut("#open-band", band.open);
 const group = setupGroup({
   request: (body, signal) => api("group", { body, signal }),
   onToggle: updateMovement,

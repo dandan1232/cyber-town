@@ -8,6 +8,7 @@ import { normalizeAvatar } from "./avatar.js";
 import { normalizeGarden } from "./garden.js";
 import { normalizeBadges } from "./achievements.js";
 import { normalizeFinds } from "./collection.js";
+import { normalizeBand } from "./band.js";
 import { normalizeMystery } from "./mystery.js";
 import { normalizePlane } from "./plane.js";
 import { normalizeHome } from "./home.js";
@@ -27,6 +28,7 @@ export function freshState() {
     secretUnlocked: false,
     badges: [],
     finds: [],
+    band: normalizeBand(),
     mystery: normalizeMystery(),
     plane: normalizePlane(),
     home: normalizeHome(),
@@ -49,6 +51,7 @@ export function validateState(value) {
   state.secretUnlocked = value.secretUnlocked === true;
   state.badges = normalizeBadges(value.badges);
   state.finds = normalizeFinds(value.finds);
+  state.band = normalizeBand(value.band);
   state.mystery = normalizeMystery(value.mystery);
   state.plane = normalizePlane(value.plane);
   state.home = normalizeHome(value.home);

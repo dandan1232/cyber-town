@@ -23,6 +23,8 @@ const activities = [
     '<path fill="#fce6af" d="M0 5h2V4h2V3h2V2h3V1h3v3h-1v3h-1v3H7V9H4V8H2V7H0z"/><path fill="#80acc1" d="M3 7h2V6h2V5h2V4h1v2H8v1H7v2H6v2H4V8H3z"/>'],
   ["mystery", "凌晨两点", "调查神秘打印机",
     '<path fill="#f7dbaf" d="M3 1h6v5H3z"/><path fill="#99bcb5" d="M0 4h12v6H0z"/><path fill="#304658" d="M2 7h8v2H2z"/><path fill="#ffedce" d="M3 8h6v4H3z"/><path fill="#c86349" d="M9 5h2v1H9z"/>'],
+  ["band", "办公室乐队", "四个声部，八拍循环",
+    '<path fill="#fbc686" d="M3 2h7V1h1v8H9V5H5v5H3z"/><path fill="#eb917c" d="M1 8h4v3H1zm6-1h4v3H7z"/>'],
 ];
 
 export const exploreMarkup = `

@@ -443,6 +443,31 @@ test("the printer mystery unlocks a cat ending and remembers it through a replay
   await expect(page.locator("#mystery-endings")).toContainText("1 / 3");
 });
 
+test("office band records and restores a beat without a microphone", async ({ page }) => {
+  await page.setViewportSize({ width:320, height:650 });
+  await page.goto(url);
+  async function open() {
+    await page.click("#open-explore");
+    await page.click("#open-band");
+  }
+  await open();
+  const first = page.locator("[data-track=cup] [data-beat='0']");
+  await first.click();
+  await expect(first).toHaveAttribute("aria-pressed","true");
+  await page.click("#band-record");
+  await expect(page.locator("#band-record")).toHaveAttribute("aria-pressed","true");
+  await page.keyboard.press("4");
+  await expect(page.locator("[data-track=cat] [aria-pressed=true]")).toHaveCount(1);
+  await page.click("#close-band");
+  await expect.poll(() => page.evaluate(key => JSON.parse(localStorage.getItem(key)).state.band.tracks[3], STORAGE_KEY)).toBeGreaterThan(0);
+  await page.reload();
+  await open();
+  await expect(first).toHaveAttribute("aria-pressed","true");
+  await expect(page.locator("#band-record")).toHaveAttribute("aria-pressed","false");
+  await page.click("#band-clear");
+  await expect(first).toHaveAttribute("aria-pressed","false");
+});
+
 test("starts a demo chat and remembers it after reload", async ({ page }) => {
   const introduction = "我叫小雨，我在做一个社区工具预约网页。";
   const thread = page.locator("#messages");
