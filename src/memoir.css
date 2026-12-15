@@ -1,0 +1,45 @@
+#memoir-dialog {
+  max-width: 730px;
+  max-height: 92dvh;
+  padding: 0;
+  background: #29283d;
+  border-color: #827162;
+  overscroll-behavior: contain;
+}
+#memoir-dialog .section-title {
+  position: sticky;
+  top: 0;
+  padding: 6px 10px 6px 18px;
+  background: #29283d;
+}
+#memoir-dialog h2 { color: #ffe1aa; }
+#memoir-dialog button, #memoir-download { min-height: 44px; font-size: 14px; }
+#memoir-view { display: block; width: 100%; image-rendering: pixelated; }
+.memoir-body { padding: 14px 18px; }
+.memoir-info { display: flex; align-items: baseline; gap: 12px; font-size: 15px; }
+#memoir-count {
+  color: #ffca89;
+  font-weight: bold;
+  font-size: 14px;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+#memoir-progress { display: block; margin: 0; width: 100%; height: 42px; accent-color: #ffbd84; }
+.memoir-controls { display: grid; gap: 6px; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.memoir-controls button, #memoir-export, #memoir-download {
+  background: #43415d;
+  color: #fff0dc;
+  border: 1px solid #686482;
+  padding: 8px 2px;
+}
+.memoir-controls button:hover, #memoir-export:hover, #memoir-download:hover { border-color: #ffbd84; }
+#memoir-toggle, #memoir-download { background: #ffc381; color: #352135; }
+.memoir-save { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 12px; }
+#memoir-download, #memoir-export { padding: 10px 16px; border-radius: 5px; }
+#memoir-status { font-size: 13px; color: #e6c8a7; }
+.memoir-body .muted { color: #bfbcd0; font-size: 12px; line-height: 1.7; margin: 10px 0 0; }
+@media (max-width: 390px) {
+  .memoir-body { padding: 12px; }
+  .memoir-info { font-size: 14px; }
+  #memoir-count { font-size: 13px; }
+}

@@ -504,6 +504,34 @@ test("visit greetings require opt-in, approach the player and use one topic once
   expect(requests).toEqual([{ npcId:"designer", memory:{kind:"topic",text:"音乐面试"} }]);
 });
 
+test("memoir screens the player's milestones without private chat text", async ({ page }) => {
+  const state = freshState();
+  state.secretUnlocked = true;
+  state.residents.engineer.history = [
+    { role:"user", content:"私人原文", at:1000 },
+    { role:"assistant", content:"私人回复", at:2000 },
+  ];
+  state.garden.harvested = ["tulip"];
+  await page.addInitScript(({ state, key }) => {
+    localStorage.setItem(key, JSON.stringify({state, generation:"film", revision:0}));
+  }, { state, key: STORAGE_KEY });
+  await page.emulateMedia({reducedMotion:"reduce"});
+  await page.goto(url);
+  await page.click("#open-explore");
+  await page.click("#open-elevator");
+  await page.click("[data-floor=secret]");
+  await page.click("#residents .room-action");
+  await page.click("#memoir-next");
+  await expect(page.locator("#memoir-scene")).toContainText("张三");
+  await expect(page.locator("#memoir-dialog")).not.toContainText("私人");
+  await page.click("#memoir-next");
+  await expect(page.locator("#memoir-scene")).toContainText("郁金香");
+  await page.click("#close-memoir");
+  await page.click("#open-explore");
+  await page.click("#open-memoir");
+  await expect(page.locator("#memoir-count")).toHaveText(/^1\s*\//);
+});
+
 test("starts a demo chat and remembers it after reload", async ({ page }) => {
   const introduction = "我叫小雨，我在做一个社区工具预约网页。";
   const thread = page.locator("#messages");

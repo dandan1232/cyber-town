@@ -27,6 +27,8 @@ const activities = [
     '<path fill="#fbc686" d="M3 2h7V1h1v8H9V5H5v5H3z"/><path fill="#eb917c" d="M1 8h4v3H1zm6-1h4v3H7z"/>'],
   ["hello", "主动问候", "未开启",
     '<path fill="#f9c580" d="M2 0h7v1h2v7H7v2H5V8H1V7H0V2h2z"/><path fill="#604636" d="M3 3h1v1H3zm4 0h1v1H7zM4 5h3v1H4z"/>'],
+  ["memoir", "人生回忆录", "放映自己的故事",
+    '<path fill="#91babc" d="M0 1h12v10H0z"/><path fill="#30354c" d="M1 2h2v1H1zm4 0h2v1H5zm4 0h2v1H9zM1 9h2v1H1zm4 0h2v1H5zm4 0h2v1H9zM1 4h10v4H1z"/><path fill="#ffc275" d="M5 4v4l4-2z"/>'],
 ];
 
 export const exploreMarkup = `

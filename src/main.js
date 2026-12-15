@@ -5,6 +5,8 @@ import "./garden.css";
 import "./elevator.css";
 import "./group.css";
 import "./books.css";
+import "./memoir.css";
+import { memoirMarkup, setupMemoir } from "./memoir.js";
 import "./hello.css";
 import { helloMarkup, helloStrip, setupHello } from "./hello.js";
 import "./band.css";
@@ -153,6 +155,7 @@ ${elevatorMarkup}
 ${groupMarkup}
 ${achievementsMarkup}
 ${collectionMarkup}
+${memoirMarkup}
 ${helloMarkup}
 ${bandMarkup}
 ${mysteryMarkup}
@@ -274,6 +277,7 @@ function syncSave(next) {
     $("#elevator-dialog").close();
     $("#cinema-dialog").close();
     group.reset();
+    memoir.reset();
     hello.reset();
     band.reset();
     $("#achievements-dialog").close();
@@ -880,6 +884,8 @@ function shopVisit() {
   return { day: dailyDay(now), phase: daylightAt(now), weather: currentWeather() };
 }
 const shop = setupShop({ read: shopVisit, onToggle: updateMovement });
+const memoir = setupMemoir({ read: () => state, onToggle: updateMovement });
+shortcut("#open-memoir", memoir.open);
 const rooms = {
   shop: {
     label: "深夜便利店", number: "B1", intro: "欢迎光临！窗边还有空位。",
@@ -898,6 +904,7 @@ const rooms = {
   secret: {
     label: "星空放映室", number: "1½", intro: "今晚，整座影院只为你放映。",
     hint: "点中间的放映机换一卷胶片，再去右边的取票机翻翻票根。左边的电梯可以回去。",
+    buttons: () => [["放映我的人生回忆录", memoir.open]],
     start: SECRET_START, walk: canWalkSecret, target: secretTarget,
     draw: (ctx, t, reduced) => drawSecretRoom(ctx, t, reduced),
     inspect: target => target === SECRET_EXIT ? elevator.open() : elevator.inspect(target),
