@@ -226,12 +226,38 @@ test.describe("coffee break", () => {
   });
 });
 
+test("town weather follows local time and can be overridden without location access", async ({ page }) => {
+  const date = new Date(2026, 11, 15, 8);
+  await page.clock.setFixedTime(date);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto(url);
+  const picker = page.getByLabel("小镇天气");
+  const auto = picker.locator("option").first();
+  await expect(auto).toContainText("自动 · ");
+  const label = await auto.textContent();
+  date.setHours(11);
+  await page.clock.setFixedTime(date);
+  await expect(auto).not.toHaveText(label);
+  await picker.selectOption("snow");
+  const scene = page.locator("#world");
+  await expect.poll(() => scenePixel(scene, 144, 65)).toEqual([227, 245, 255, 255]);
+  await picker.selectOption("rain");
+  await expect.poll(() => scenePixel(scene, 144, 65)).not.toEqual([227, 245, 255, 255]);
+  await picker.selectOption("storm");
+  date.setHours(15);
+  await page.clock.setFixedTime(date);
+  await expect(picker).toHaveValue("storm");
+  await picker.selectOption("auto");
+  await expect(picker).toHaveValue("auto");
+});
+
 test("the local clock changes the window light and follows the lamp at night", async ({ page }) => {
   const date = deskLampDate();
   date.setHours(7);
   await page.setViewportSize({ width: 320, height: 800 });
   await page.clock.setFixedTime(date);
   await page.goto(url);
+  await page.getByLabel("小镇天气").selectOption("clear");
   const scene = page.locator("#world");
   const clock = page.locator("#clock");
   for (const [hour, label, sky] of [

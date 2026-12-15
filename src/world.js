@@ -1,5 +1,6 @@
 import { drawOfficeCat } from "./cat-art.js";
 import { daylightAt, drawDaylight } from "./daylight.js";
+import { weatherLine } from "./weather.js";
 
 export const WIDTH = 840,
   HEIGHT = 560;
@@ -83,6 +84,7 @@ export function createWorld(canvas, npcs, player, { onInteract, onTalk, onMove }
   let focusId = null;
   let lampPlacement = null;
   let phase = daylightAt(new Date());
+  let weather = "clear";
   let cat = null;
   let happyUntil = 0;
   const rect = (x, y, w, h, c) => {
@@ -253,7 +255,7 @@ export function createWorld(canvas, npcs, player, { onInteract, onTalk, onMove }
     plant(780, 133);
     plant(770, 489);
     plant(70, 493);
-    drawDaylight(ctx, phase, lampPlacement);
+    drawDaylight(ctx, phase, lampPlacement, weather, t, reduced);
     const labelColor = phase.label === "夜晚" ? "#f4efcb" : "#354937";
     text("休 息 区", 102, 474, labelColor, 13);
     text("咖 啡 角", 735, 445, labelColor, 13);
@@ -281,7 +283,8 @@ export function createWorld(canvas, npcs, player, { onInteract, onTalk, onMove }
         (!focusId && Math.floor(t / 5000) % 3 === npcs.indexOf(n))
       ) {
         const words = (
-          ambient[n.id] ||
+          (Math.floor(t / 15000) % 2 === 0 && weatherLine(weather, npcs.indexOf(n))) ||
+          ambient?.[n.id] ||
           n.greeting ||
           "今天也有新鲜事发生。"
         ).slice(0, 19);
@@ -358,8 +361,9 @@ export function createWorld(canvas, npcs, player, { onInteract, onTalk, onMove }
     setLamp(placement) {
       lampPlacement = placement;
     },
-    setDaylight(next) {
+    setDaylight(next, nextWeather) {
       phase = next;
+      weather = nextWeather;
     },
     setCat(next) {
       cat = next;

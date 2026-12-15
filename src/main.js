@@ -2,6 +2,7 @@ import "./style.css";
 import "./coffee.css";
 import { coffeeMarkup, setupCoffee } from "./coffee.js";
 import { daylightAt } from "./daylight.js";
+import { weatherAt, weatherNames } from "./weather.js";
 import { BROWSER_SAVE_VERSION, NPCS, relationship } from "../lib/world.js";
 import {
   identifyMemories,
@@ -33,7 +34,16 @@ import {
 
 document.querySelector("#app").innerHTML = `
 <header class="topbar"><a class="brand" href="/" aria-label="赛博小镇首页"><span class="brand-mark">▥</span><span>赛博小镇<small>CYBER TOWN</small></span></a><div class="top-actions"><span id="mode" class="mode">正在连接…</span><button id="access-entry" class="quiet" type="button" aria-haspopup="dialog" hidden>输入访问口令</button><button id="settings" class="quiet">设置与存档</button></div></header>
-<main><section class="game-column"><div class="scene-heading"><div><span class="eyebrow">一个有记忆的小世界</span><h1>今天，和谁聊聊？</h1><p>走近一点，故事就开始了。</p></div><div class="room-label"><span class="live-dot"></span>共享办公室<small>ROOM 01 · 三位伙伴在这里</small></div></div>
+<main><section class="game-column"><div class="scene-heading">
+  <div><span class="eyebrow">一个有记忆的小世界</span><h1>今天，和谁聊聊？</h1><p>走近一点，故事就开始了。</p></div>
+  <div class="room-label">
+    <span class="live-dot"></span><span id="room-name">共享办公室</span>
+    <select id="weather" aria-label="小镇天气">
+      <option value="auto">自动</option>
+      ${Object.entries(weatherNames).map(([id, name]) => `<option value="${id}">${name}</option>`).join("")}
+    </select>
+  </div>
+</div>
 <div class="game-frame">
   <div class="game-chrome">
     <button type="button" class="quiet consult-entry" id="open-consult" aria-haspopup="dialog">三人会诊</button>
@@ -1018,13 +1028,18 @@ function updateSceneStatus() {
   action.setAttribute("aria-haspopup", [FLOWCHART, NOTICE_WALL, COFFEE].includes(target) ? "dialog" : "false");
   action.querySelector("span").textContent = label;
   const phase = daylightAt(now);
-  world.setDaylight(phase);
+  const auto = weatherAt(now);
+  const weather = $("#weather");
+  const forecast = `自动 · ${weatherNames[auto]}`;
+  if (weather.options[0].textContent !== forecast) weather.options[0].textContent = forecast;
+  world.setDaylight(phase, weather.value === "auto" ? auto : weather.value);
   $("#daylight").textContent = phase.label;
   $("#clock time").textContent = now.toLocaleTimeString("zh-CN", {
     hour: "2-digit",
     minute: "2-digit",
   });
 }
+$("#weather").onchange = updateSceneStatus;
 updateSceneStatus();
 setInterval(updateSceneStatus, 300);
 setInterval(() => {

@@ -1,3 +1,5 @@
+import { precipitation } from "./weather.js";
+
 const morning = {
   label: "清晨", sky: "#89cbd1", horizon: "#ffe1a5", city: "#8caaa1",
   tint: "#ffdb7914", light: "#fff4be32",
@@ -24,12 +26,17 @@ export function daylightAt(date) {
 
 // Both windows look out on the same skyline. Keep the existing sash and sill.
 const skyline = [8, 11, 6, 14, 9, 7, 13, 6, 10, 15, 7, 9];
-function drawWindow(ctx, x, phase, left) {
-  ctx.fillStyle = phase.sky;
+function drawWindow(ctx, x, phase, left, weather, time, reduced) {
+  const clear = weather === "clear";
+  ctx.fillStyle = clear || phase === night ? phase.sky
+    : weather === "snow" ? "#b4c9d5" : weather === "storm" ? "#465977" : "#73929e";
   ctx.fillRect(x, 21, 128, 20);
   ctx.fillStyle = phase.horizon;
   ctx.fillRect(x, 45, 128, 19);
-  if (phase === night) {
+  if (!clear) {
+    ctx.fillStyle = "#43587555";
+    ctx.fillRect(x, 45, 128, 19);
+  } else if (phase === night) {
     ctx.fillStyle = "#fff2bd";
     for (const offset of [8, 22, 53, 74, 91, 119])
       ctx.fillRect(x + offset, 24 + (offset * (left ? 3 : 5)) % 14, 2, 2);
@@ -60,8 +67,22 @@ function drawWindow(ctx, x, phase, left) {
       ctx.fillRect(start + 2, 66 - h, 3, 3);
     }
   }
+  if (!clear) {
+    ctx.save();
+    ctx.translate(x, 21);
+    ctx.beginPath();
+    ctx.rect(0, 0, 128, 43);
+    ctx.clip();
+    precipitation(ctx, weather, time + (left ? 0 : 2200), reduced, 128, 43);
+    ctx.restore();
+  }
   ctx.fillStyle = phase === night ? "#78847f" : "#e1dbb5";
+  ctx.fillRect(x, 41, 128, 4);
   ctx.fillRect(x + 62, 21, 5, 43);
+  if (weather === "snow") {
+    ctx.fillStyle = "#e3f5ff";
+    ctx.fillRect(x, 63, 128, 4);
+  }
 }
 
 function drawSunlight(ctx, x, phase) {
@@ -94,15 +115,15 @@ function drawLamplight(ctx, placement) {
   ctx.fillRect(x - 6, y, 12, 2);
 }
 
-export function drawDaylight(ctx, phase, lampPlacement) {
+export function drawDaylight(ctx, phase, lampPlacement, weather = "clear", time = 0, reduced = false) {
   ctx.save();
   if (phase.tint) {
     ctx.fillStyle = phase.tint;
     ctx.fillRect(0, 0, 840, 560);
   }
   for (const x of [136, 571]) {
-    drawWindow(ctx, x, phase, x === 136);
-    if (phase.light) drawSunlight(ctx, x, phase);
+    drawWindow(ctx, x, phase, x === 136, weather, time, reduced);
+    if (phase.light && weather === "clear") drawSunlight(ctx, x, phase);
   }
   if (phase === dusk || phase === night) drawLamplight(ctx, lampPlacement);
   ctx.restore();
