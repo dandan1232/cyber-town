@@ -332,6 +332,39 @@ test("flowers can be given only once and a return gift arrives tomorrow", async 
   await expect(page.locator("#keepsakes")).toContainText("晚霞色卡");
 });
 
+test("apartment keeps furniture, harvested flowers and the selected photo", async ({ page }) => {
+  const state = freshState();
+  state.garden.harvested = ["daisy"];
+  await page.addInitScript(({ state, key }) => {
+    if (!localStorage.getItem(key)) localStorage.setItem(key, JSON.stringify({state, generation:"home", revision:0}));
+  }, { state, key: STORAGE_KEY });
+  await page.goto(url);
+  await page.click("#open-photo");
+  await page.click("#hang-photo");
+  await expect(page.locator("#frame-status")).toContainText("照片已挂");
+  await page.keyboard.press("Escape");
+  await page.click("#open-explore");
+  await page.click("#open-home");
+  await expect(page.locator("#room-name")).toHaveText("私人公寓");
+  await page.click("#residents .room-action");
+  await page.click("[data-home-furniture=vinyl]");
+  await expect(page.locator("[data-home-furniture=vinyl]")).toHaveAttribute("aria-pressed","true");
+  await page.click("[data-home-flower=daisy]");
+  await expect(page.locator("[data-home-flower=daisy]")).toHaveAttribute("aria-pressed","true");
+  await page.click("#close-home");
+  await page.click("#change-room");
+  await page.reload();
+  await page.click("#open-explore");
+  await page.click("#open-elevator");
+  await page.click("[data-floor=home]");
+  await page.locator("#world").focus();
+  await page.keyboard.press("e");
+  await expect(page.locator("[data-home-furniture=vinyl]")).toHaveAttribute("aria-pressed","true");
+  const saved = await page.evaluate(key => JSON.parse(localStorage.getItem(key)).state, STORAGE_KEY);
+  expect(saved.frame).toMatch(/^data:image\/png/);
+  expect(saved.player).toEqual(state.player);
+});
+
 test("starts a demo chat and remembers it after reload", async ({ page }) => {
   const introduction = "我叫小雨，我在做一个社区工具预约网页。";
   const thread = page.locator("#messages");

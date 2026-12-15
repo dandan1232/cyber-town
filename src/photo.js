@@ -15,9 +15,11 @@ export const photoMarkup = `
       ${NPCS.map(n => `<option value="${n.id}">和${n.name}合影</option>`).join("")}
     </select>
     <label><input type="checkbox" checked>带上橘猫</label>
+    <button id="hang-photo" type="button">挂到公寓</button>
     <a download>下载 PNG</a>
   </div>
-  <small>照片只在本机生成，不含聊天、记忆和留言。</small>
+  <small id="frame-status" role="status"></small>
+  <small>照片只在本机生成，不含聊天、记忆和留言。挂到公寓会替换原来的照片。</small>
 </dialog>`;
 
 export function portrait(ctx, x, y, { id, color, skin = "#f5bf8e", hair: style }) {
@@ -69,14 +71,35 @@ export function portrait(ctx, x, y, { id, color, skin = "#f5bf8e", hair: style }
   }
 }
 
-export function setupPhoto({ capture, onToggle }) {
+// Accept only 222 × 167 PNG thumbnails in the save.
+export function normalizeFrame(value) {
+  return typeof value === "string" && value.length < 240000 &&
+    /^data:image\/png;base64,iVBORw0KGgoAAAANSUhEUgAAAN4AAACn[A-Za-z0-9+/]+={0,2}$/.test(value) ? value : "";
+}
+export function setupPhoto({ capture, onToggle, saveFrame }) {
   const dialog = document.querySelector("#photo-dialog");
   const canvas = dialog.querySelector("canvas");
   const ctx = canvas.getContext("2d");
   const picker = dialog.querySelector("select");
   const pet = dialog.querySelector("input");
   const link = dialog.querySelector("a");
+  const hang = dialog.querySelector("#hang-photo");
+  const status = dialog.querySelector("#frame-status");
+  hang.onclick = async () => {
+    const thumb = document.createElement("canvas");
+    thumb.width = 222;
+    thumb.height = 167;
+    thumb.getContext("2d").drawImage(canvas, 0, 0, thumb.width, thumb.height);
+    hang.disabled = true;
+    try {
+      const frame = normalizeFrame(thumb.toDataURL());
+      if (!frame) throw new Error("照片未保存，请重试。");
+      status.textContent = await saveFrame(frame) ? "照片已挂到公寓。" : "照片仅在本页显示。";
+    } catch (error) { status.textContent = error.message; }
+    finally { hang.disabled = false; }
+  };
   function compose() {
+    status.textContent = "";
     ctx.fillStyle = "#f9edca";
     ctx.fillRect(0, 0, canvas.width, canvas.height);
     const { place, weather, daylight, cat, avatar } = capture(ctx);

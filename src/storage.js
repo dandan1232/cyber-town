@@ -8,6 +8,8 @@ import { normalizeAvatar } from "./avatar.js";
 import { normalizeGarden } from "./garden.js";
 import { normalizeBadges } from "./achievements.js";
 import { normalizeFinds } from "./collection.js";
+import { normalizeHome } from "./home.js";
+import { normalizeFrame } from "./photo.js";
 import { normalizeGifts } from "./gifts.js";
 export const STORAGE_KEY = `cyber-town:save:v${BROWSER_SAVE_VERSION}`;
 export const PREVIOUS_STORAGE_KEYS = ["cyber-town:save:v2", "cyber-town:save"];
@@ -23,6 +25,8 @@ export function freshState() {
     secretUnlocked: false,
     badges: [],
     finds: [],
+    home: normalizeHome(),
+    frame: "",
     gifts: normalizeGifts(),
     residents: Object.fromEntries(
       NPCS.map((n) => [n.id, { affinity: 0, history: [], memories: [] }]),
@@ -41,6 +45,8 @@ export function validateState(value) {
   state.secretUnlocked = value.secretUnlocked === true;
   state.badges = normalizeBadges(value.badges);
   state.finds = normalizeFinds(value.finds);
+  state.home = normalizeHome(value.home);
+  state.frame = normalizeFrame(value.frame);
   state.gifts = normalizeGifts(value.gifts, state.garden.harvested);
   for (const npc of NPCS) {
     const record = value.residents?.[npc.id];

@@ -1,3 +1,5 @@
+.room-action { display: block; width: 100%; min-height: 44px; margin-top: 12px; }
+#frame-status:not(:empty) { display: block; color: #ffcb8d; margin-bottom: 8px; }
 #photo-dialog {
   max-width: 670px;
   padding: 14px 18px 18px;
