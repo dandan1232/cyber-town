@@ -5,6 +5,8 @@ import "./garden.css";
 import "./elevator.css";
 import "./group.css";
 import "./books.css";
+import "./shop.css";
+import { setupShop, shopMarkup, shopTarget, shopGuest, canWalkShop, drawShop, SHOP_START, SHOP_EXIT, SHOP_CLERK, SHOP_GUEST } from "./shop.js";
 import "./home.css";
 import { homeMarkup, setupHome, drawHome, homeTarget, canWalkHome, normalizeHome, HOME_START, HOME_EXIT } from "./home.js";
 import "./gifts.css";
@@ -142,6 +144,7 @@ ${elevatorMarkup}
 ${groupMarkup}
 ${achievementsMarkup}
 ${collectionMarkup}
+${shopMarkup}
 ${homeMarkup}
 ${giftsMarkup}
 ${exploreMarkup}
@@ -252,6 +255,7 @@ function syncSave(next) {
     $("#garden-dialog").close();
     $("#gifts-dialog").close();
     home.leave();
+    $("#shop-dialog").close();
     $("#elevator-dialog").close();
     $("#cinema-dialog").close();
     group.reset();
@@ -832,7 +836,26 @@ const home = setupHome({
   save: patch => updateTown(latest => ({ ...latest, home: normalizeHome({ ...latest.home, ...patch }) })),
 });
 loadFrame();
+function shopVisit() {
+  const now = new Date();
+  return { day: dailyDay(now), phase: daylightAt(now), weather: currentWeather() };
+}
+const shop = setupShop({ read: shopVisit, onToggle: updateMovement });
 const rooms = {
+  shop: {
+    label: "深夜便利店", number: "B1", intro: "欢迎光临！窗边还有空位。",
+    hint: "点柜台找小灯选宵夜。夜里来，可能会遇到熟人。",
+    start: SHOP_START, walk: canWalkShop,
+    target: (x, y) => shopTarget(x, y, shopVisit()),
+    draw: (ctx, t, reduced) => drawShop(ctx, shopVisit(), t, reduced),
+    inspect: target => target === SHOP_EXIT ? changeRoom() : shop.open(target),
+    buttons() {
+      const actions = [["找店员小灯", () => shop.open(SHOP_CLERK)]];
+      const guest = shopGuest(shopVisit());
+      if (guest) actions.push(["和" + guest.name + "打个招呼", () => shop.open(SHOP_GUEST)]);
+      return actions;
+    },
+  },
   secret: {
     label: "星空放映室", number: "1½", intro: "今晚，整座影院只为你放映。",
     hint: "点中间的放映机换一卷胶片，再去右边的取票机翻翻票根。左边的电梯可以回去。",
@@ -851,6 +874,7 @@ const rooms = {
   },
 };
 shortcut("#open-home", () => visitFloor("home"));
+shortcut("#open-shop", () => visitFloor("shop"));
 const openPhoto = setupPhoto({
   capture: world.capture, onToggle: updateMovement,
   saveFrame: frame => updateTown(latest => ({ ...latest, frame })),
@@ -1369,7 +1393,7 @@ $("#reset").onclick = async () => {
     }
   }
 };
-let lastSky;
+let lastSky, lastShopGuest;
 function updateSceneStatus() {
   const now = new Date();
   const day = dailyDay(now);
@@ -1440,6 +1464,14 @@ function updateSceneStatus() {
   lastSky = sky;
   world.setDaylight(phase, sky);
   if (room?.id === "home") home.render();
+  if (room?.id === "shop") {
+    const guest = shopGuest({ day, phase });
+    if (guest !== lastShopGuest) {
+      lastShopGuest = guest;
+      renderResidents();
+    }
+    shop.render();
+  }
   if (!watering && needsRain(state.garden, sky)) {
     watering = true;
     void tendGarden({ type: "rain", plantedAt: state.garden.plant.plantedAt })
@@ -1493,7 +1525,7 @@ const focusTimer = setupFocus({
     if (active !== focusing) {
       focusing = active;
       if (active) {
-        for (const id of ["elevator", "cinema", "garden", "sky"]) $("#" + id + "-dialog").close();
+        for (const id of ["elevator", "cinema", "garden", "sky", "shop"]) $("#" + id + "-dialog").close();
         if ((roof || playing || room) && !selected) changeRoom();
       }
       world.setWorking(active);

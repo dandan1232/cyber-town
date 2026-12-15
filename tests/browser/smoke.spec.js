@@ -365,6 +365,29 @@ test("apartment keeps furniture, harvested flowers and the selected photo", asyn
   expect(saved.player).toEqual(state.player);
 });
 
+test("night shop serves warm milk and its window seat changes with the clock", async ({ page }) => {
+  await page.clock.setFixedTime(new Date(2026, 11, 15, 22));
+  await page.goto(url);
+  await page.click("#open-explore");
+  await page.click("#open-shop");
+  const choices = page.locator("#residents .room-action");
+  await expect(choices).toHaveCount(2);
+  const scene = page.locator("#world");
+  const { width, height } = await scene.boundingBox();
+  await scene.click({ position: { x: width * 430 / 840, y: height * 300 / 560 } });
+  await page.click("[data-shop-item=milk]");
+  await page.click('[data-shop-choice="0"]');
+  await expect(page.locator("#shop-line")).toContainText("星星糖");
+  await page.click("#close-shop");
+  await choices.last().click();
+  await expect(page.locator("#shop-title")).toContainText("窗边");
+  await page.clock.setFixedTime(new Date(2026, 11, 16, 9));
+  await expect(page.locator("#shop-dialog")).toBeHidden();
+  await expect(choices).toHaveCount(1);
+  await page.click("#change-room");
+  await expect(page.locator("#room-name")).toHaveText("共享办公室");
+});
+
 test("starts a demo chat and remembers it after reload", async ({ page }) => {
   const introduction = "我叫小雨，我在做一个社区工具预约网页。";
   const thread = page.locator("#messages");

@@ -44,6 +44,7 @@ export const elevatorMarkup = `
     <button type="button" data-floor="home"><b>8</b>私人公寓</button>
     <button type="button" data-floor="secret" hidden><b>1½</b>星空放映室</button>
     <button type="button" data-floor="office"><b>1</b>共享办公室</button>
+    <button type="button" data-floor="shop"><b>B1</b>深夜便利店</button>
   </div>
 </dialog>
 <dialog id="cinema-dialog" aria-labelledby="cinema-title">
