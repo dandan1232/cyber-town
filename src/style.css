@@ -1083,23 +1083,20 @@ dialog small {
   margin-top: 10px;
 }
 .setting-row {
-  padding: 18px 0;
+  padding-top: 14px;
   border-top: 1px solid var(--line);
-  margin-top: 18px;
+  margin-top: 14px;
 }
-.setting-row input {
-  margin: 8px 0 12px;
+.setting-row h3,
+.setting-row .danger {
+  margin: 0;
 }
-.file-label {
-  cursor: pointer;
-  border: 1px solid #687b5f;
-  padding: 8px 14px;
-  display: inline-block;
-  border-radius: 6px;
-  margin-left: 10px;
+.setting-row p {
+  margin: 6px 0 10px;
+  line-height: 1.6;
 }
-#import-save {
-  display: none;
+.setting-row p:empty {
+  margin: 0;
 }
 details {
   font-size: 14px;

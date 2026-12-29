@@ -1,5 +1,6 @@
 import { once } from "node:events";
 import { createServer as createHttpServer } from "node:http";
+import { json as readJson } from "node:stream/consumers";
 import { expect, test } from "@playwright/test";
 import { createServer as createViteServer } from "vite";
 import ambient from "../../api/ambient.js";
@@ -9,6 +10,7 @@ import group from "../../api/group.js";
 import consult from "../../api/consult.js";
 import status from "../../api/status.js";
 import { CONSULT_NOTES_KEY } from "../../src/consult-notes.js";
+import { FOCUS_KEY } from "../../src/focus.js";
 import { dailyDay, dailyStory } from "../../src/daily.js";
 import { freshState, STORAGE_KEY } from "../../src/storage.js";
 
@@ -1275,6 +1277,156 @@ test("unlocks protected browser features and prompts again after reload", async 
   await page.reload();
   await expect(entry).toBeVisible();
   expect(protectedRequests).toHaveLength(requestCount);
+});
+
+test("a saved action starts a private focus round and completion remains an explicit choice", async ({ page }) => {
+  await page.route("https://fonts.googleapis.com/**", route => route.fulfill({ contentType: "text/css", body: "" }));
+  const date = new Date(2026, 11, 15, 12);
+  await page.clock.install({ time: date });
+  await page.clock.pauseAt(new Date(date.getTime() + 1000));
+  await page.goto(url);
+  const question = "模拟会诊 91103 我下一步先做什么？";
+  const submitted = [];
+  page.on("request", req => {
+    if (req.url().includes("/api/") && req.postData()?.includes(question)) submitted.push(req.url());
+  });
+  const saved = async () => page.evaluate(key => JSON.parse(localStorage.getItem(key)).notes[0], CONSULT_NOTES_KEY);
+  await page.click("#open-consult");
+  await page.fill("#consult-question", question);
+  await page.click("#consult-send");
+  await page.click("#consult-save");
+  await expect(page.locator("#consult-focus")).toBeVisible();
+  const note = await saved();
+  await page.click("#consult-focus");
+  await expect(page.locator("#focus-phase")).toHaveText("专注中");
+  await expect(page.locator("#focus-step-text")).toHaveText(note.nextStep);
+  const timer = await page.evaluate(key => localStorage.getItem(key), FOCUS_KEY);
+  expect(JSON.parse(timer).noteId).toBe(note.id);
+  expect(timer).not.toContain(question);
+  expect(timer).not.toContain(note.nextStep);
+  await page.click("#focus-stop");
+  await expect(page.locator("#focus-step")).toBeHidden();
+  expect((await saved()).completed).toBe(false);
+  await page.click("#close-focus");
+  await page.click("#open-consult");
+  await page.click("#consult-focus");
+  await expect(page.locator("#focus-phase")).toHaveText("专注中");
+  await page.reload();
+  await page.click("#open-focus");
+  await expect(page.locator("#focus-step-text")).toHaveText(note.nextStep);
+  await page.clock.fastForward(25 * 60000);
+  await page.click("#focus-step-later");
+  await expect(page.locator("#focus-step-status")).toContainText("稍后");
+  expect((await saved()).completed).toBe(false);
+  await page.click("#close-focus");
+  await page.click("#open-consult");
+  await page.click("#consult-saved-summary");
+  await page.getByRole("button", { name: question, exact: true }).click();
+  await page.click("#consult-focus");
+  await expect(page.locator("#focus-phase")).toHaveText("专注中");
+  await page.clock.fastForward(25 * 60000);
+  await expect(page.locator("#focus-step-done")).toBeVisible();
+  expect((await saved()).completed).toBe(false);
+  await page.click("#focus-step-done");
+  await expect(page.locator("#focus-step-status")).toContainText("已标为完成");
+  expect((await saved()).completed).toBe(true);
+  await page.click("#close-focus");
+  await page.click("#open-consult");
+  await expect(page.locator("#consult-step-status")).toHaveText("已完成");
+  await expect(page.locator("#consult-focus")).toBeHidden();
+  expect(submitted).toEqual([new URL("/api/consult", url).href]);
+});
+
+test("unreadable notes stay untouched and settings work with the keyboard", async ({ page }) => {
+  await page.route("https://fonts.googleapis.com/**", route => route.fulfill({ contentType: "text/css", body: "" }));
+  await page.goto(url);
+  await page.evaluate(key => localStorage.setItem(key, "{broken"), CONSULT_NOTES_KEY);
+  await page.locator("#settings").press("Enter");
+  const settings = page.getByRole("dialog", { name: "设置与存档" });
+  await expect(settings).toBeVisible();
+  for (const width of [1280, 320]) {
+    await page.setViewportSize({ width, height: 720 });
+    expect(await settings.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+  }
+  await page.locator("#export-notes").press("Enter");
+  await expect(page.locator("#notes-export-status")).toContainText("无法导出");
+  expect(await page.evaluate(key => localStorage.getItem(key), CONSULT_NOTES_KEY)).toBe("{broken");
+  await page.keyboard.press("Escape");
+  await expect(page.locator("#settings")).toBeFocused();
+});
+
+test("town saves, separate notes and reset match the privacy notice", async ({ page }) => {
+  await page.route("https://fonts.googleapis.com/**", route => route.fulfill({ contentType: "text/css", body: "" }));
+  await page.setViewportSize({ width: 360, height: 760 });
+  await page.goto(url);
+  const chat = "测试私聊 7301";
+  const question = "测试便签 9408 怎么开始？";
+  const stored = key => page.evaluate(name => localStorage.getItem(name), key);
+  async function exported(button, filename) {
+    const ready = page.waitForEvent("download");
+    await page.click(button);
+    const download = await ready;
+    expect(download.suggestedFilename()).toBe(filename);
+    return readJson(await download.createReadStream());
+  }
+
+  await page.getByRole("button", { name: /和张三聊聊/ }).click();
+  await page.getByLabel("说点什么吧").fill(chat);
+  await page.getByRole("button", { name: "发送", exact: true }).click();
+  await expect(page.locator("#messages").getByText(chat, { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "结束对话" }).click();
+  await page.click("#open-consult");
+  await page.fill("#consult-question", question);
+  await page.click("#consult-send");
+  await page.click("#consult-save");
+  await expect(page.locator("#consult-step-status")).toHaveText("待完成");
+  await page.click("#close-consult");
+  await page.click("#open-focus");
+  await page.click("#focus-primary");
+  await expect(page.locator("#focus-phase")).toHaveText("专注中");
+  await page.click("#close-focus");
+
+  const notes = await stored(CONSULT_NOTES_KEY);
+  const timer = await stored(FOCUS_KEY);
+  expect(JSON.parse(timer).mode).toBe("focus");
+  await page.click("#settings");
+  await expect(page.locator("#export-save")).toHaveAccessibleDescription(/私聊.*会诊便签.*番茄钟.*不随存档/);
+  await expect(page.locator("#reset")).toHaveAccessibleDescription(/清空.*番茄钟.*保留.*会诊便签/);
+  const save = await exported("#export-save", "cyber-town-save.json");
+  expect(save.residents.engineer.history).toEqual(expect.arrayContaining([expect.objectContaining({ content: chat })]));
+  expect(JSON.stringify(save)).not.toContain(question);
+  expect(Object.keys(save).sort()).toEqual(Object.keys(freshState()).sort());
+  const separate = await exported("#export-notes", "cyber-town-consult-notes.json");
+  expect(separate).toEqual(JSON.parse(notes));
+  expect(separate.notes[0].question).toBe(question);
+  expect(JSON.stringify(separate)).not.toContain(chat);
+
+  const original = await stored(STORAGE_KEY);
+  const dismissed = page.waitForEvent("dialog");
+  const click = page.click("#reset");
+  const warning = await dismissed;
+  const text = warning.message();
+  await warning.dismiss();
+  await click;
+  expect(text).toMatch(/私聊.*番茄钟.*清空.*会诊便签会保留/);
+  expect(await stored(STORAGE_KEY)).toBe(original);
+  expect(await stored(FOCUS_KEY)).toBe(timer);
+  expect(await stored(CONSULT_NOTES_KEY)).toBe(notes);
+
+  page.once("dialog", dialog => dialog.accept());
+  await Promise.all([page.waitForEvent("load"), page.click("#reset")]);
+  expect(await stored(STORAGE_KEY)).not.toContain(chat);
+  expect(await stored(FOCUS_KEY)).toBeNull();
+  expect(await stored(CONSULT_NOTES_KEY)).toBe(notes);
+  await page.click("#open-consult");
+  await page.click("#consult-saved-summary");
+  await page.getByRole("button", { name: question, exact: true }).click();
+  await page.click("#consult-remove");
+  await expect.poll(() => stored(CONSULT_NOTES_KEY)).toBeNull();
+  await page.click("#close-consult");
+  await page.click("#settings");
+  await page.click("#export-notes");
+  await expect(page.locator("#notes-export-status")).toContainText("还没有可导出");
 });
 
 test("saves a consultation note explicitly and keeps its completion state after reload", async ({ context, page }) => {

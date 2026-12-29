@@ -44,6 +44,7 @@ export const consultMarkup = `
       <div class="consult-actions consult-note-actions">
         <button type="button" class="quiet" id="consult-copy">复制行动便签</button>
         <button type="button" id="consult-save">保存到本机</button>
+        <button type="button" id="consult-focus" hidden>专注做这一步</button>
         <button type="button" id="consult-toggle-complete" hidden>标为已完成</button>
         <button type="button" class="quiet" id="consult-remove" hidden>删除本机便签</button>
         <button type="button" class="quiet" id="consult-return-current" hidden>返回本次便签</button>
@@ -54,7 +55,7 @@ export const consultMarkup = `
   </div>
 </dialog>`;
 
-export function setupConsult({ request, onToggle, canOpen }) {
+export function setupConsult({ request, onToggle, canOpen, startFocus }) {
   const dialog = document.querySelector("#consult-dialog");
   const entry = document.querySelector("#open-consult");
   const $ = (selector) => dialog.querySelector(selector);
@@ -65,6 +66,7 @@ export function setupConsult({ request, onToggle, canOpen }) {
   const savedSummary = $("#consult-saved-summary");
   const save = $("#consult-save");
   const toggle = $("#consult-toggle-complete");
+  const focusStep = $("#consult-focus");
   const remove = $("#consult-remove");
   const viewport = window.visualViewport;
   let pending;
@@ -132,6 +134,7 @@ export function setupConsult({ request, onToggle, canOpen }) {
     const stepStatus = $("#consult-step-status");
     result.hidden = !note;
     save.hidden = !!savedNote;
+    focusStep.hidden = !savedNote || savedNote.completed;
     toggle.hidden = remove.hidden = stepStatus.hidden = !savedNote;
     $("#consult-return-current").hidden = !savedNote || !currentNote;
     advice.replaceChildren();
@@ -216,7 +219,7 @@ export function setupConsult({ request, onToggle, canOpen }) {
   async function changeSavedNotes(update, feedback) {
     if (writingNotes) return false;
     writingNotes = true;
-    for (const button of [save, toggle, remove]) button.disabled = true;
+    for (const button of [save, toggle, remove, focusStep]) button.disabled = true;
     try {
       savedNotes = await updateConsultNotes(localStorage, navigator.locks, update);
       renderSavedList();
@@ -229,7 +232,7 @@ export function setupConsult({ request, onToggle, canOpen }) {
       return false;
     } finally {
       writingNotes = false;
-      for (const button of [save, toggle, remove]) button.disabled = false;
+      for (const button of [save, toggle, remove, focusStep]) button.disabled = false;
     }
   }
 
@@ -250,6 +253,21 @@ export function setupConsult({ request, onToggle, canOpen }) {
     if (!selectedNoteId) selectedNoteId = id;
     showNote();
     if (dialog.open && selectedNoteId === id) toggle.focus({ preventScroll: true });
+  };
+
+  focusStep.onclick = async () => {
+    const note = selectedNote();
+    if (!note || note.completed || writingNotes) return;
+    focusStep.disabled = true;
+    try {
+      if (!await startFocus(note.id)) {
+        savedStatus.textContent = "请先在番茄钟中结束当前计时，或处理上一轮的便签。";
+        return;
+      }
+      closeConsult();
+    } finally {
+      focusStep.disabled = false;
+    }
   };
 
   toggle.onclick = async () => {

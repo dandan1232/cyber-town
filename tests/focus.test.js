@@ -5,6 +5,24 @@ import { advanceFocus } from "../src/focus.js";
 const minute = 60000;
 const start = new Date(2026, 11, 15, 10).getTime();
 
+test("only the linked note id follows a timer through pause, resume and completion", () => {
+  const first = advanceFocus(null, "start", start, "abc");
+  assert.equal(first.noteId, "abc");
+  const paused = advanceFocus(first, "pause", start + minute);
+  assert.equal(paused.noteId, "abc");
+  assert.deepEqual(advanceFocus(paused, "start", start + minute, "xyz"), paused);
+  assert.equal(advanceFocus(paused, "stop", start + minute).noteId, undefined);
+  const resumed = advanceFocus(paused, "resume", start + 2 * minute);
+  const ready = advanceFocus(resumed, "tick", resumed.until);
+  assert.equal(ready.noteId, "abc");
+  assert.deepEqual(advanceFocus(ready, "start", resumed.until, "xyz"), ready);
+  assert.deepEqual(advanceFocus(ready, "dismiss-note", resumed.until, "xyz"), ready);
+  const dismissed = advanceFocus(ready, "dismiss-note", resumed.until, "abc");
+  assert.equal(dismissed.noteId, undefined);
+  assert.equal(dismissed.count, 1);
+  assert.equal(advanceFocus(dismissed, "start", resumed.until, "xyz").noteId, "xyz");
+});
+
 test("focus uses wall time across reloads and records a finished round only once", () => {
   const running = advanceFocus(null, "start", start);
   assert.equal(running.until, start + 25 * minute);

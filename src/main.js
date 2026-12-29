@@ -51,6 +51,7 @@ import { createWorld, nearestSceneTarget, canMove, officeCat, FLOWCHART, NOTICE_
 import { advancePuzzle, puzzleMarkup, setupPuzzle } from "./cat-puzzle.js";
 import { catPlayTarget } from "./cat-play.js";
 import { consultMarkup, setupConsult } from "./consult.js";
+import { readConsultNotes } from "./consult-notes.js";
 import { friendshipStories, hasFriendshipStory } from "./friendship.js";
 import {
   dailyDay,
@@ -193,7 +194,31 @@ ${exploreMarkup}
     <div class="form-footer"><span id="access-status" role="status"></span><button id="access-submit" type="submit">解锁</button></div>
   </form>
 </dialog>
-<dialog id="settings-dialog"><div class="section-title"><h2>设置与存档</h2><button id="close-settings" class="quiet" aria-label="关闭设置">关闭 ×</button></div><p>导出存档会包含私聊、记忆和游玩进度，包括公寓合影、回礼、纸飞机、调查结局与乐队节拍。请妥善保管。群聊仅留在本页，番茄钟单独记录。导入后需重新开启主动问候。</p><div class="setting-row"><h3>我的小镇存档</h3><button id="export-save">导出存档</button><label class="file-label" for="import-save">导入存档</label><input id="import-save" type="file" accept="application/json,.json"><p id="import-status" aria-live="polite"></p></div><button id="reset" class="danger">重置此浏览器的小镇</button></dialog>`;
+<dialog id="settings-dialog" aria-labelledby="settings-title">
+  <div class="section-title">
+    <h2 id="settings-title">设置与存档</h2>
+    <button id="close-settings" class="quiet" aria-label="关闭设置">关闭 ×</button>
+  </div>
+  <section class="setting-row">
+    <h3>我的小镇存档</h3>
+    <p id="save-scope">含私聊、记忆、公寓合影和游玩进度，请妥善保管。会诊便签、番茄钟和工作日报不随存档导入或导出。</p>
+    <button id="export-save" aria-describedby="save-scope">导出存档</button>
+    <button id="choose-save" class="quiet" aria-describedby="save-scope">导入存档</button>
+    <input id="import-save" type="file" accept="application/json,.json" hidden>
+    <p id="import-status" role="status"></p>
+  </section>
+  <section class="setting-row">
+    <h3>本机会诊便签</h3>
+    <p id="notes-scope">单独下载已保存的问题、建议、下一步和完成状态。文件仅供查阅。要删除某张便签，请到「三人会诊 → 已保存便签」。</p>
+    <button id="export-notes" aria-describedby="notes-scope">单独导出会诊便签</button>
+    <p id="notes-export-status" role="status"></p>
+  </section>
+  <section class="setting-row">
+    <h3>重置小镇</h3>
+    <p id="reset-scope">清空私聊、记忆、游玩进度、番茄钟和工作日报，保留已保存的会诊便签。导入或重置都会清空本页群聊与草稿，并关闭主动问候。</p>
+    <button id="reset" class="danger" aria-describedby="reset-scope">重置此浏览器的小镇</button>
+  </section>
+</dialog>`;
 
 const $ = (s) => document.querySelector(s);
 const mobileChat = matchMedia("(max-width: 740px)");
@@ -1067,6 +1092,11 @@ const group = setupGroup({
 shortcut("#open-group", group.open);
 setupConsult({
   request: (question, signal) => api("consult", { body: { question }, signal }),
+  async startFocus(id) {
+    if (!await focusTimer.startForNote(id)) return false;
+    focusTimer.open();
+    return true;
+  },
   onToggle: updateMovement,
   canOpen: () => {
     if (!selected) return true;
@@ -1418,6 +1448,8 @@ $("#settings").onclick = () => {
     toast("请等待当前对话完成后打开设置。");
     return;
   }
+  $("#notes-export-status").textContent = "";
+  $("#import-status").textContent = "";
   $("#settings-dialog").showModal();
   updateMovement();
 };
@@ -1434,6 +1466,21 @@ function download(name, value) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 $("#export-save").onclick = () => download("cyber-town-save.json", state);
+$("#choose-save").onclick = () => $("#import-save").click();
+$("#export-notes").onclick = () => {
+  const status = $("#notes-export-status");
+  try {
+    const notes = readConsultNotes(localStorage);
+    if (!notes.length) {
+      status.textContent = "还没有可导出的会诊便签，请先在三人会诊中保存。";
+      return;
+    }
+    download("cyber-town-consult-notes.json", { version: 1, notes });
+    status.textContent = `已请求下载 ${notes.length} 张便签，请妥善保管文件。`;
+  } catch {
+    status.textContent = "无法导出本机便签，请检查浏览器存储和下载权限。";
+  }
+};
 $("#export-log").onclick = () =>
   download("cyber-town-journal.json", state.logs);
 async function replaceProgress(state, resetFocus = false) {
@@ -1453,7 +1500,7 @@ $("#import-save").onchange = async (e) => {
   try {
     if (file.size > 2000000) throw new Error("存档超过2MB，无法导入。");
     const imported = validateState(JSON.parse(await file.text()));
-    if (!confirm("导入会替换当前浏览器的进度，确定继续吗？")) return;
+    if (!confirm("导入会替换私聊、记忆和游玩进度，清空本页群聊与草稿，关闭主动问候。已保存的会诊便签、番茄钟和工作日报会保留。确定导入吗？")) return;
     try {
       await replaceProgress(imported);
     } catch {
@@ -1466,7 +1513,7 @@ $("#import-save").onchange = async (e) => {
   }
 };
 $("#reset").onclick = async () => {
-  if (confirm("确定清除本浏览器的小镇进度和番茄钟记录吗？私聊、记忆、公寓合影和所有玩法进度都会清除，主动问候也会关闭。")) {
+  if (confirm("确定重置小镇吗？私聊、记忆、公寓合影、游玩进度、群聊、草稿、番茄钟和工作日报会清空，主动问候会关闭。已保存的会诊便签会保留，可在「三人会诊」中单独删除。")) {
     try {
       await replaceProgress(freshState(), true);
     } catch {

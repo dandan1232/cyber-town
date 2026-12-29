@@ -1,17 +1,20 @@
 import { dailyDay } from "./daily.js";
 import { createFocusAudio } from "./focus-audio.js";
+import { CONSULT_NOTES_KEY, readConsultNotes, updateConsultNotes } from "./consult-notes.js";
 
 export const FOCUS_KEY = "cyber-town:focus:v1";
 const focusMs = 25 * 60000, breakMs = 5 * 60000;
 
 // A running timer has a deadline. Paused timers only have a remaining duration.
-export function advanceFocus(value, action = "tick", now = Date.now()) {
+export function advanceFocus(value, action = "tick", now = Date.now(), noteId) {
   const day = dailyDay(new Date(now));
   const count = value?.day === day && Number.isSafeInteger(value.count) &&
     value.count >= 0 && value.count <= 60 ? value.count : 0;
   const idle = { day, count, mode: "idle", until: 0, remaining: 0 };
+  const linked = typeof value?.noteId === "string" && value.noteId.length <= 64 && value.noteId
+    ? { noteId: value.noteId } : {};
   let state = idle;
-  if (value?.mode === "ready" && count) state = { ...idle, mode: "ready" };
+  if (value?.mode === "ready" && count) state = { ...idle, mode: "ready", ...linked };
   if (value?.mode === "focus" || value?.mode === "break") {
     const { mode, until, remaining } = value;
     const duration = mode === "focus" ? focusMs : breakMs;
@@ -19,15 +22,18 @@ export function advanceFocus(value, action = "tick", now = Date.now()) {
       if (until <= now) {
         // A tab can wake up long after the session ended, even on a different date.
         if (mode === "break" || dailyDay(new Date(until)) !== day) return idle;
-        return { ...idle, mode: "ready", count: Math.min(count + 1, 60) };
+        return { ...idle, mode: "ready", count: Math.min(count + 1, 60), ...linked };
       }
       state = { ...idle, mode, until };
     } else if (until === 0 && Number.isSafeInteger(remaining) && remaining > 0 && remaining <= duration) {
       state = { ...idle, mode, remaining };
     }
   }
-  if (action === "start" && ["idle", "ready"].includes(state.mode))
-    return { ...idle, mode: "focus", until: now + focusMs };
+  if (state.mode === "focus") state = { ...state, ...linked };
+  if (action === "dismiss-note" && state.mode === "ready" && state.noteId === noteId)
+    return { ...idle, mode: "ready" };
+  if (action === "start" && ["idle", "ready"].includes(state.mode) && !(noteId && state.noteId))
+    return { ...idle, mode: "focus", until: now + focusMs, ...(noteId ? { noteId } : {}) };
   if (action === "rest" && state.mode === "ready")
     return { ...idle, mode: "break", until: now + breakMs };
   if (action === "pause" && state.until)
@@ -66,6 +72,15 @@ export const focusMarkup = `
   </div>
   <progress id="focus-progress" aria-label="本轮进度"></progress>
   <p id="focus-note" aria-live="polite"></p>
+  <section id="focus-step" hidden>
+    <strong>本轮行动</strong>
+    <p id="focus-step-text"></p>
+    <div id="focus-step-actions" class="focus-actions" hidden>
+      <button type="button" id="focus-step-done">标为已完成</button>
+      <button type="button" id="focus-step-later" class="quiet">稍后处理</button>
+    </div>
+  </section>
+  <p id="focus-step-status" role="status"></p>
   <div class="focus-actions">
     <button type="button" id="focus-primary"></button>
     <button type="button" id="focus-stop" class="quiet">提前结束</button>
@@ -98,6 +113,32 @@ export function setupFocus({ onToggle, onChange, onCoffee, onComplete }) {
   let memoryOnly = false;
   let updating = false;
   let reportKey, lastLabel, sound = "", playing = "";
+  let stepKey;
+
+  function renderStep() {
+    const key = JSON.stringify([state.noteId, state.mode]);
+    if (stepKey === key) return;
+    stepKey = key;
+    const section = $("#focus-step");
+    const actions = $("#focus-step-actions");
+    const text = $("#focus-step-text");
+    section.hidden = !state.noteId;
+    actions.hidden = true;
+    text.textContent = $("#focus-step-status").textContent = "";
+    if (!state.noteId) return;
+    // 计时器只保存编号，显示时再从本机读取下一步，避免复制问题和建议。
+    try {
+      const note = readConsultNotes(localStorage).find(item => item.id === state.noteId);
+      text.textContent = note ? note.nextStep : "这张便签已被删除。";
+      if (note?.completed) text.textContent += "（已完成）";
+      actions.hidden = state.mode !== "ready";
+      $("#focus-step-done").hidden = !note || note.completed;
+    } catch {
+      text.textContent = "无法读取本机便签，请稍后在三人会诊中查看。";
+      actions.hidden = state.mode !== "ready";
+      $("#focus-step-done").hidden = true;
+    }
+  }
 
   function selectSound(next) {
     sound = next;
@@ -146,6 +187,7 @@ export function setupFocus({ onToggle, onChange, onCoffee, onComplete }) {
     }
     if (!dialog.open) return;
     renderReport();
+    renderStep();
     $("#focus-time").textContent = clock;
     $("#focus-progress").max = duration;
     $("#focus-progress").value = duration - left;
@@ -177,13 +219,13 @@ export function setupFocus({ onToggle, onChange, onCoffee, onComplete }) {
     }
   }
 
-  async function change(action) {
-    if (updating) return;
+  async function change(action, noteId) {
+    if (updating) return false;
     updating = true;
     let completedAt;
     const apply = () => {
       const latest = read();
-      state = advanceFocus(latest, action);
+      state = advanceFocus(latest, action, Date.now(), noteId);
       if (latest?.mode === "focus" && state.mode === "ready") completedAt = latest.until;
       if (!memoryOnly) {
         try {
@@ -204,6 +246,7 @@ export function setupFocus({ onToggle, onChange, onCoffee, onComplete }) {
     }
     render();
     if (completedAt) onComplete(completedAt);
+    return true;
   }
 
   function sync() {
@@ -219,6 +262,29 @@ export function setupFocus({ onToggle, onChange, onCoffee, onComplete }) {
   }
 
   primary.onclick = () => change(primary.dataset.action);
+  async function finishStep(done) {
+    const id = state.noteId;
+    if (state.mode !== "ready" || !id) return;
+    const buttons = $("#focus-step-actions").querySelectorAll("button");
+    buttons.forEach(button => { button.disabled = true; });
+    try {
+      if (done) {
+        await updateConsultNotes(localStorage, navigator.locks, notes => {
+          if (!notes.some(note => note.id === id)) throw new Error("便签已删除");
+          return notes.map(note => note.id === id ? { ...note, completed: true } : note);
+        });
+      }
+      await change("dismiss-note", id);
+      $("#focus-step-status").textContent = done ? "便签已标为完成。" : "稍后可在三人会诊中查看便签。";
+      primary.focus();
+    } catch {
+      $("#focus-step-status").textContent = "未能更新便签，请在三人会诊中确认。";
+    } finally {
+      buttons.forEach(button => { button.disabled = false; });
+    }
+  }
+  $("#focus-step-done").onclick = () => finishStep(true);
+  $("#focus-step-later").onclick = () => finishStep(false);
   $("#focus-again").onclick = () => change("start");
   $("#focus-stop").onclick = () => change("stop");
   $("#focus-coffee").onclick = async () => {
@@ -235,6 +301,10 @@ export function setupFocus({ onToggle, onChange, onCoffee, onComplete }) {
   $("#close-focus").onclick = () => dialog.close();
   dialog.addEventListener("close", onToggle);
   addEventListener("storage", event => {
+    if (event.key === CONSULT_NOTES_KEY || event.key === null) {
+      stepKey = undefined;
+      if (dialog.open) renderStep();
+    }
     if (!memoryOnly && (event.key === FOCUS_KEY || event.key === null)) sync();
   });
   document.addEventListener("visibilitychange", () => {
@@ -243,7 +313,11 @@ export function setupFocus({ onToggle, onChange, onCoffee, onComplete }) {
   setInterval(tick, 1000);
   sync();
   return {
+    async startForNote(id) {
+      return await change("start", id) && state.mode === "focus" && state.noteId === id;
+    },
     open() {
+      stepKey = undefined;
       dialog.showModal();
       sync();
       onToggle();

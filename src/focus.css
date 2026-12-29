@@ -52,6 +52,17 @@
   min-height: 3.3em;
   color: #d8e3c8;
 }
+#focus-step {
+  margin-bottom: 14px;
+  padding: 12px;
+  border-left: 3px solid var(--accent);
+  background: #142b25;
+  overflow-wrap: anywhere;
+}
+#focus-step strong {
+  font-size: 14px;
+  color: #ffc49d;
+}
 .focus-actions {
   display: flex;
   gap: 6px;
